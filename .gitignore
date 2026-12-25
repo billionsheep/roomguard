@@ -13,8 +13,9 @@
 node_modules/
 dist/
 
-# Local private captures / test logs (NEVER commit real user MACs/SSIDs!)
+# Local private captures / test logs / promo strategy (NEVER commit real user MACs/SSIDs!)
 /local-captures/
+/local-promo/
 *.pcap
 *.pcapng
 *.csv
