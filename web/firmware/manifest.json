@@ -1,6 +1,6 @@
 {
   "name": "RoomGuard",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "builds": [
     {
       "id": "esp32c5",
@@ -12,9 +12,9 @@
       ],
       "offset": 8192,
       "offsetHex": "0x2000",
-      "path": "./roomguard-esp32c5-v0.2.1.bin",
-      "sizeBytes": 1374832,
-      "sha256": "7901e370984535e38fffe54b0e431f91ecae5ee91ab0cf474442d7e326a44981"
+      "path": "./roomguard-esp32c5-v0.3.0.bin",
+      "sizeBytes": 1468528,
+      "sha256": "c34decf1a2995ea12261760a84f35623c4cc65e210e3d93f03f47acfcf52dbab"
     }
   ]
 }

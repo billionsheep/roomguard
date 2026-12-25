@@ -64,7 +64,7 @@
   - Verified on both live USB WebSerial stream from `ESP32-C5` and standalone `APSTA` SoftAP dual-band passive scan (`2.4G + 5G + BLE`) with zero errors.
 - **Evidence**:
   - USB WebSerial Verdict Dashboard verified with zero JS/console errors across idle, calibrating, 3-scenario demo, Geiger homing, 10s wave-hand verifier, and ZH/EN toggle (`8bd27aa`).
-  - `v0.2.1` (`roomguard-esp32c5-v0.2.1.bin`, `1,374,832 B`, SHA-256 `7901e370984535e38fffe54b0e431f91ecae5ee91ab0cf474442d7e326a44981`, embedded `web_index_gz.hpp` `29,520 B` gzip) flashed @ `0x2000` in `6.7 s` (`1634.9 kbit/s`). Office live verification (`RoomGuard-4C9A`, `96` active radios: `a24: 19–23, a5: 18, able: 55–59`): **`review: 0, alert: 0`**, `scan_err: 0, dropped: 0, errors: 0`, `LOCK → UNLOCK` (`lock_dev` cleared) verified. Added 5.5s connect/boot home-channel grace, sliced `APSTA` scans, DHCP Option 114, DNS `AAAA`/`HTTPS` `NODATA`, Apple CNA handler, optimistic 0ms UI unlock + 3× retry, and fixed `get_top_devices` sort-before-truncate.
+  - `v0.3.0` (`roomguard-esp32c5-v0.3.0.bin`, `1,468,528 B`, SHA-256 `c34decf1a2995ea12261760a84f35623c4cc65e210e3d93f03f47acfcf52dbab`, embedded `web_index_gz.hpp` `31,615 B` gzip) flashed @ `0x2000` in `7.2 s` (`1635.1 kbit/s`). Added NimBLE GATT Server (`WebBluetooth` `4f9a0001-...`), Android `Type-C` `WebUSB` (`CDC-ACM 0x303a:0x1001` + CH340 fallback), hotspot SSID `RoomGuard-192.168.4.1`, multicast `mDNS` (`rg.local` / `roomguard.local` / `sao.local`), and HTTP `Host` normalization. Office live verification (`96` active radios: `a24: 26, a5: 32, able: 38`): `ble_gatt: true`, `f24: 275, f5: 313, ble: 549`, **`review: 0, alert: 0`**, `scan_err: 0, dropped: 0, errors: 0`.
 
 ## [x] M3 · 10-Second Browser WebSerial Flasher (`esptool-js@0.8.0`)
 

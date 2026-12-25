@@ -435,7 +435,8 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
       </div>
     </div>
     <div class="hdr-actions">
-      <button class="primary" id="btnConnect">连接检测板 (USB)</button>
+      <button class="primary" id="btnBle">蓝牙秒连 (不断网)</button>
+      <button id="btnConnect">USB / 安卓一线通</button>
       <button class="safe-btn" id="btnOpenFlash">一键刷入固件 (10s)</button>
       <button class="ghost" id="btnDemo">演示体验</button>
       <button class="ghost" id="btnBeep">声呐音: 关</button>
@@ -646,7 +647,7 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
     <div class="modal-field">
       <label for="flashSource" id="fmSourceLbl">选择固件版本</label>
       <select id="flashSource">
-        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.2.1（手机 Wi-Fi 免 App 弹页 + 抗误报优化）</option>
+        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.3.0（蓝牙直连 + 安卓一线通 + RoomGuard-192.168.4.1）</option>
         <option value="local" id="fmOptLocal">上传本地自定义 .bin 固件</option>
       </select>
     </div>
@@ -700,8 +701,9 @@ const I18N = {
   zh: {
     pageTitle: 'RoomGuard · 房间无线安全仪表盘',
     subtitle: '双频无线隐私体检仪 · 2.4G + 5G + 蓝牙防跟踪（100% 被动监听）',
-    connIdle: '未连接', connLive: '实时体检中', connWifi: '手机 Wi-Fi 实时直连', connDemo: '演示模式',
-    connect: '连接检测板 (USB)', disconnect: '断开连接',
+    connIdle: '未连接', connLive: '实时体检中', connBle: '蓝牙实时直连', connUsb: 'USB 一线直连', connWifi: '手机 Wi-Fi 实时直连', connDemo: '演示模式',
+    connect: 'USB / 安卓一线通', disconnect: '断开连接',
+    bleBtn: '蓝牙秒连 (不断网)', bleDisconn: '断开蓝牙',
     demo: '演示体验', demoStop: '退出演示',
     beepOn: '声呐音: 开', beepOff: '声呐音: 关',
     lockBeepOn: '关闭滴滴声呐音', lockBeepOff: '开启滴滴声呐音',
@@ -715,13 +717,15 @@ const I18N = {
     glAlert: '高危预警', gsAlert: r => `风险指数 ${r}/100`,
     eyeIdle: '准备就绪',
     tIdle: '插上检测板，10 秒看懂房间无线安全',
-    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。刷入 v0.2.1 后也可插充电宝，手机连热点 RoomGuard-XXXX 打开 192.168.4.1 免 App 体检。',
-    ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
+    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号。安卓/电脑可点「蓝牙秒连」或插线不断网体检；iPhone 连热点 RoomGuard-192.168.4.1 后打开 http://rg.local 或 192.168.4.1 免 App 直达。',
+    ctaConnect: 'USB / 安卓一线通', ctaBle: '蓝牙秒连 (不断网)', ctaDemo: '演示三种状态', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
     flashBtn: '一键刷入固件 (10s)',
     fmTitle: '10 秒浏览器直刷固件 · 零开发环境',
     fmSub: '通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。',
     fmSourceLbl: '选择固件版本',
-    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.2.1（手机 Wi-Fi 免 App 弹页 + 抗误报优化）',
+    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.3.0（蓝牙直连 + 安卓一线通 + RoomGuard-192.168.4.1）',
+    toastNoBle: 'iPhone Safari 暂未开放网页蓝牙：请连 Wi-Fi「RoomGuard-192.168.4.1」打开 http://rg.local 或 192.168.4.1（或用免费 Bluefy 浏览器走蓝牙）。',
+    toastUsbLocked: '当前手机系统占用了 USB 驱动：保持 Type-C 线继续给板子供电，直接点「蓝牙秒连」即可不断网看数据！',
     fmOptLocal: '上传本地自定义 .bin 固件',
     fmFileLbl: '选择本地 .bin 文件',
     fmOffsetLbl: '写入起始地址（偏移量）',
@@ -813,8 +817,9 @@ const I18N = {
   en: {
     pageTitle: 'RoomGuard · Room Privacy Verdict Dashboard',
     subtitle: 'Dual-Band Wireless Privacy Checker · 2.4G + 5G + BLE Tracker (100% Passive)',
-    connIdle: 'Disconnected', connLive: 'Live Scan', connWifi: 'Phone Wi-Fi Live', connDemo: 'Demo Mode',
-    connect: 'Connect Board (USB)', disconnect: 'Disconnect',
+    connIdle: 'Disconnected', connLive: 'Live Scan', connBle: 'BLE Live', connUsb: 'USB Live', connWifi: 'Phone Wi-Fi Live', connDemo: 'Demo Mode',
+    connect: 'USB / Android Cable', disconnect: 'Disconnect',
+    bleBtn: 'Bluetooth Live', bleDisconn: 'Disconnect BLE',
     demo: 'Demo Mode', demoStop: 'Exit Demo',
     beepOn: 'Sonar: ON', beepOff: 'Sonar: OFF',
     lockBeepOn: 'Mute Sonar Beep', lockBeepOff: 'Enable Sonar Beep',
@@ -828,13 +833,15 @@ const I18N = {
     glAlert: 'High Alert', gsAlert: r => `Risk Index ${r}/100`,
     eyeIdle: 'Ready',
     tIdle: 'Plug in the board for a 10-second room safety verdict',
-    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict. With v0.2.1, you can also run on a power bank and join Wi-Fi RoomGuard-XXXX (http://192.168.4.1) with zero app.',
-    ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
+    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels. Use Bluetooth or Android C-to-C cable to keep mobile internet on; iPhone users join Wi-Fi RoomGuard-192.168.4.1 and open http://rg.local or 192.168.4.1.',
+    ctaConnect: 'USB / Android Cable', ctaBle: 'Bluetooth Live', ctaDemo: 'Preview 3-State Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
     flashBtn: '10s Flash Firmware',
     fmTitle: '10-Second Browser Flasher · Zero IDE Needed',
     fmSub: 'Writes the official 100% passive RoomGuard firmware directly over Chrome / Edge WebSerial.',
     fmSourceLbl: 'Select Firmware',
-    fmOptC5: 'ESP32-C5 Dual-Band v0.2.1 (Phone Captive Portal + Anti-FP Fix)',
+    fmOptC5: 'ESP32-C5 Dual-Band v0.3.0 (BLE + Android USB + RoomGuard-192.168.4.1)',
+    toastNoBle: 'iPhone Safari blocks WebBluetooth: join Wi-Fi "RoomGuard-192.168.4.1" and open http://rg.local or 192.168.4.1 (or use the free Bluefy browser for Bluetooth).',
+    toastUsbLocked: 'Your phone OS locked the USB driver: leave the cable plugged in for power and tap "Bluetooth Live" instead!',
     fmOptLocal: 'Upload local custom .bin firmware',
     fmFileLbl: 'Choose local .bin file',
     fmOffsetLbl: 'Flash Offset Address',
@@ -928,6 +935,12 @@ const I18N = {
 let lang = 'zh';
 let port = null, reader = null, writer = null, keepReading = false;
 let wifiLive = false, wifiPollTimer = null, wifiPolling = false, lastWifiCycle = -1, unlockGuardUntil = 0;
+let bleDevice = null, bleRxChar = null, bleBuf = '';
+let webUsbDev = null, usbEpIn = null, usbEpOut = null, usbIfData = null, usbReading = false;
+const BLE_SVC_UUID = '4f9a0001-8c3e-4b2a-9d11-7e6f52473033';
+const BLE_TX_UUID  = '4f9a0002-8c3e-4b2a-9d11-7e6f52473033';
+const BLE_RX_UUID  = '4f9a0003-8c3e-4b2a-9d11-7e6f52473033';
+function isHardwareLive() { return Boolean(port || webUsbDev || bleRxChar || wifiLive); }
 let latestMsg = null, latestDevs = [], lockedDev = null;
 let connCycles = 0, sweepAngle = 0;
 let waveHistory = new Array(50).fill(0);
@@ -1042,7 +1055,7 @@ function updateSubPill(idPrefix, state, ic, name, status) {
 function renderHeroAndSubsystems() {
   const t = I18N[lang];
   const hero = $('heroCard');
-  const activeMode = (port || wifiLive) ? 'live' : (demoTimer ? 'demo' : 'idle');
+  const activeMode = isHardwareLive() ? 'live' : (demoTimer ? 'demo' : 'idle');
 
   if (activeMode === 'idle' || !latestMsg) {
     hero.dataset.state = 'idle';
@@ -1055,9 +1068,11 @@ function renderHeroAndSubsystems() {
       $('heroActions').innerHTML = `<span class="sub">${lang === 'zh' ? '正在同步检测板实时数据…' : 'Syncing live data from board…'}</span>`;
     } else {
       $('heroActions').innerHTML = `
-        <button class="primary" id="heroBtnConn">${t.ctaConnect}</button>
+        <button class="primary" id="heroBtnBle">${t.ctaBle}</button>
+        <button id="heroBtnConn">${t.ctaConnect}</button>
         <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>
         <button class="hero-link-btn" id="heroBtnFlash">${t.ctaFlashLink}</button>`;
+      $('heroBtnBle').onclick = () => connectBle();
       $('heroBtnConn').onclick = () => connectSerial();
       $('heroBtnDemo').onclick = () => startDemo('alert');
       $('heroBtnFlash').onclick = () => openFlashModal();
@@ -1162,7 +1177,7 @@ function renderLists() {
     suspects.some(d => d.tier === 'alert') ? 'b-alert' : (suspects.length > 0 ? 'b-review' : 'b-safe')
   );
 
-  if (!port && !wifiLive && !demoTimer && !latestMsg) {
+  if (!isHardwareLive() && !demoTimer && !latestMsg) {
     $('attBody').innerHTML = `<div class="calm-empty idle">
       <div class="calm-ic">◎</div>
       <div><div class="calm-title">${t.emptyIdleTitle}</div><div class="calm-desc">${t.emptyIdleDesc}</div></div>
@@ -1332,7 +1347,8 @@ function applyLang() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   document.title = t.pageTitle;
   $('hdrSub').textContent = t.subtitle;
-  $('btnConnect').textContent = port ? t.disconnect : t.connect;
+  $('btnBle').textContent = bleRxChar ? t.bleDisconn : t.bleBtn;
+  $('btnConnect').textContent = (port || webUsbDev) ? t.disconnect : t.connect;
   $('btnOpenFlash').textContent = t.flashBtn;
   $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
   $('fmTitle').textContent = t.fmTitle;
@@ -1353,6 +1369,7 @@ function applyLang() {
   $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
   $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
   const pill = $('connPill');
+  $('btnBle').style.display = wifiLive ? 'none' : '';
   $('btnConnect').style.display = wifiLive ? 'none' : '';
   $('btnOpenFlash').style.display = wifiLive ? 'none' : '';
   if (wifiLive) {
@@ -1360,7 +1377,9 @@ function applyLang() {
     $('connTxt').textContent = latestMsg?.ap_ssid
       ? `${lang === 'zh' ? '手机直连' : 'Wi-Fi'} · ${latestMsg.ap_ssid}`
       : t.connWifi;
-  } else if (port) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connLive; }
+  } else if (bleRxChar) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connBle; }
+  else if (webUsbDev) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connUsb; }
+  else if (port) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connLive; }
   else if (demoTimer) { pill.className = 'conn-pill demo'; $('connTxt').textContent = t.connDemo; }
   else { pill.className = 'conn-pill'; $('connTxt').textContent = t.connIdle; }
   $('demoHint').textContent = t.demoHint;
@@ -1415,7 +1434,7 @@ document.querySelectorAll('.lens-chk').forEach(el => el.addEventListener('change
 
 function handleMessage(msg) {
   if (msg.type === 'cycle') {
-    if ((port || wifiLive) && !demoTimer) {
+    if (isHardwareLive() && !demoTimer) {
       if (!wifiLive || msg.cycle !== lastWifiCycle) {
         connCycles++;
         lastWifiCycle = msg.cycle;
@@ -1535,6 +1554,35 @@ async function sendCmd(cmd) {
     scheduleWifiPoll(cmd === 'UNLOCK' ? 600 : 120);
     return;
   }
+  if (bleRxChar) {
+    if (cmd === 'UNLOCK') {
+      lockedDev = null;
+      waveHistory.fill(0);
+      resetWaveTest();
+      renderLockPanel();
+    }
+    const bytes = new TextEncoder().encode(cmd + '\n');
+    try {
+      if (bleRxChar.writeValueWithoutResponse) {
+        await bleRxChar.writeValueWithoutResponse(bytes);
+      } else {
+        await bleRxChar.writeValue(bytes);
+      }
+    } catch (_) {}
+    return;
+  }
+  if (webUsbDev && usbEpOut !== null) {
+    if (cmd === 'UNLOCK') {
+      lockedDev = null;
+      waveHistory.fill(0);
+      resetWaveTest();
+      renderLockPanel();
+    }
+    try {
+      await webUsbDev.transferOut(usbEpOut, new TextEncoder().encode(cmd + '\n'));
+    } catch (_) {}
+    return;
+  }
   if (!writer) return;
   await writer.write(new TextEncoder().encode(cmd + '\n'));
 }
@@ -1578,13 +1626,156 @@ function maybeBeep(prox) {
   osc.start(); osc.stop(audioCtx.currentTime + 0.06);
 }
 
-// WebSerial connection
-async function connectSerial() {
-  if (!('serial' in navigator)) {
+// WebBluetooth Live Transport (keeps phone 5G/Wi-Fi online)
+async function connectBle() {
+  if (!('bluetooth' in navigator)) {
+    showToast(I18N[lang].toastNoBle, 'warn', 6500);
+    return;
+  }
+  stopDemo();
+  await disconnectSerial();
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: 'RoomGuard' }],
+      optionalServices: [BLE_SVC_UUID]
+    });
+    bleDevice = dev;
+    bleDevice.addEventListener('gattserverdisconnected', () => {
+      bleDevice = null; bleRxChar = null; bleBuf = '';
+      lockedDev = null; connCycles = 0; resetWaveTest(); applyLang();
+    });
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(BLE_SVC_UUID);
+    const txChar = await svc.getCharacteristic(BLE_TX_UUID);
+    bleRxChar = await svc.getCharacteristic(BLE_RX_UUID);
+    bleBuf = '';
+    const dec = new TextDecoder();
+    txChar.addEventListener('characteristicvaluechanged', ev => {
+      const chunk = dec.decode(ev.target.value, { stream: true });
+      bleBuf += chunk;
+      let idx;
+      while ((idx = bleBuf.indexOf('\n')) >= 0) {
+        const line = bleBuf.slice(0, idx).trim();
+        bleBuf = bleBuf.slice(idx + 1);
+        if (line.startsWith('{') && line.endsWith('}')) {
+          try { handleMessage(JSON.parse(line)); } catch (_) {}
+        }
+      }
+    });
+    await txChar.startNotifications();
+    connCycles = 0; latestMsg = null; latestDevs = []; lockedDev = null; resetWaveTest();
+    applyLang();
+    await sendCmd('STATUS');
+  } catch (e) {
+    console.error(e);
+    await disconnectBle();
+  }
+}
+
+async function disconnectBle() {
+  try { if (bleDevice?.gatt?.connected) bleDevice.gatt.disconnect(); } catch (_) {}
+  bleDevice = null; bleRxChar = null; bleBuf = '';
+  lockedDev = null; connCycles = 0; resetWaveTest();
+  applyLang();
+}
+
+$('btnBle').onclick = () => bleRxChar ? disconnectBle() : connectBle();
+
+// Android Type-C One-Cable Transport (WebUSB CDC-ACM + CH34x fallback)
+async function connectWebUsb() {
+  if (!('usb' in navigator)) {
     showToast(I18N[lang].toastNoSerial, 'warn', 5000);
     return;
   }
   stopDemo();
+  await disconnectBle();
+  try {
+    const dev = await navigator.usb.requestDevice({
+      filters: [{ vendorId: 0x303a }, { vendorId: 0x1a86 }, { vendorId: 0x10c4 }, { vendorId: 0x0403 }]
+    });
+    await dev.open();
+    if (!dev.configuration) await dev.selectConfiguration(1);
+
+    let dataIf = null, ctrlIf = null, epIn = null, epOut = null, isVendor = false;
+    for (const iface of dev.configuration.interfaces) {
+      const alt = iface.alternates[0];
+      if (!alt) continue;
+      if (alt.interfaceClass === 0x02 && ctrlIf === null) ctrlIf = iface.interfaceNumber;
+      const inEp = alt.endpoints.find(e => e.type === 'bulk' && e.direction === 'in');
+      const outEp = alt.endpoints.find(e => e.type === 'bulk' && e.direction === 'out');
+      if (inEp && outEp) {
+        if (alt.interfaceClass === 0x0a || dataIf === null) {
+          dataIf = iface.interfaceNumber;
+          epIn = inEp.endpointNumber;
+          epOut = outEp.endpointNumber;
+          isVendor = (alt.interfaceClass === 0xff);
+          if (alt.interfaceClass === 0x0a) break;
+        }
+      }
+    }
+    if (dataIf === null || epIn === null || epOut === null) {
+      throw new Error('No bulk serial endpoints found');
+    }
+    await dev.claimInterface(dataIf);
+    if (ctrlIf !== null) {
+      try {
+        await dev.claimInterface(ctrlIf);
+        await dev.controlTransferOut({
+          requestType: 'class', recipient: 'interface', request: 0x22, value: 0x03, index: ctrlIf
+        });
+      } catch (_) {}
+    } else if (isVendor && dev.vendorId === 0x1a86) {
+      // Basic CH340 115200 init
+      try {
+        await dev.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0xa1, value: 0, index: 0 });
+        await dev.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x9a, value: 0x1312, index: 0xcc03 });
+        await dev.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x9a, value: 0x0f2c, index: 0x0008 });
+      } catch (_) {}
+    }
+
+    webUsbDev = dev; usbEpIn = epIn; usbEpOut = epOut; usbIfData = dataIf; usbReading = true;
+    connCycles = 0; latestMsg = null; latestDevs = []; lockedDev = null; resetWaveTest();
+    applyLang();
+
+    await dev.transferOut(usbEpOut, new TextEncoder().encode('STATUS\n'));
+    const dec = new TextDecoder();
+    let buf = '';
+    while (usbReading && webUsbDev) {
+      const res = await webUsbDev.transferIn(usbEpIn, 64);
+      if (res.status === 'ok' && res.data && res.data.byteLength > 0) {
+        buf += dec.decode(res.data, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (line.startsWith('{') && line.endsWith('}')) {
+            try { handleMessage(JSON.parse(line)); } catch (_) {}
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error(e);
+    const msg = String(e?.message || e || '');
+    if (/claim|access|security|busy|denied/i.test(msg)) {
+      showToast(I18N[lang].toastUsbLocked, 'warn', 6500);
+    }
+    await disconnectSerial();
+  }
+}
+
+// WebSerial connection (Desktop) with WebUSB fallback (Android Chrome)
+async function connectSerial() {
+  if (!('serial' in navigator)) {
+    if ('usb' in navigator) {
+      await connectWebUsb();
+      return;
+    }
+    showToast(I18N[lang].toastNoSerial, 'warn', 5000);
+    return;
+  }
+  stopDemo();
+  await disconnectBle();
   try {
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
@@ -1623,17 +1814,21 @@ async function connectSerial() {
 
 async function disconnectSerial() {
   keepReading = false;
+  usbReading = false;
   try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (_) {}
   try { if (writer) { writer.releaseLock(); } } catch (_) {}
   try { if (port) { await port.close(); } } catch (_) {}
+  try { if (webUsbDev && usbIfData !== null) await webUsbDev.releaseInterface(usbIfData); } catch (_) {}
+  try { if (webUsbDev) await webUsbDev.close(); } catch (_) {}
   port = reader = writer = null;
+  webUsbDev = usbEpIn = usbEpOut = usbIfData = null;
   lockedDev = null;
   connCycles = 0;
   resetWaveTest();
   applyLang();
 }
 
-$('btnConnect').onclick = () => port ? disconnectSerial() : connectSerial();
+$('btnConnect').onclick = () => (port || webUsbDev) ? disconnectSerial() : connectSerial();
 
 // Demo mode with 3 clear room scenarios
 function buildDemoDevs(sc, tick) {
@@ -1776,7 +1971,7 @@ function drawRadar() {
   rctx.stroke();
 
   // Gentle sweep wedge when active
-  if (port || wifiLive || demoTimer) {
+  if (isHardwareLive() || demoTimer) {
     sweepAngle = (sweepAngle + 0.024) % (Math.PI * 2);
     const grad = rctx.createConicGradient(sweepAngle, cx, cy);
     grad.addColorStop(0, 'rgba(56,189,248,0.19)');
@@ -1929,7 +2124,8 @@ $('btnFlashStart').onclick = async () => {
 
   let transport = null;
   try {
-    if (port) await disconnectSerial();
+    if (port || webUsbDev) await disconnectSerial();
+    if (bleRxChar) await disconnectBle();
     stopDemo();
 
     $('flashStatusTxt').textContent = t.fmStatusPrep;
@@ -1938,7 +2134,7 @@ $('btnFlashStart').onclick = async () => {
       import('./vendor/esptool-bundle.js'),
       localFile
         ? localFile.arrayBuffer()
-        : fetch('./firmware/roomguard-esp32c5-v0.2.1.bin').then(r => {
+        : fetch('./firmware/roomguard-esp32c5-v0.3.0.bin').then(r => {
             if (!r.ok) throw new Error('Firmware download failed (HTTP ' + r.status + ')');
             return r.arrayBuffer();
           })
@@ -2050,8 +2246,15 @@ function startWifiLive() {
 }
 
 applyLang();
-if (location.hostname === '192.168.4.1' || new URLSearchParams(location.search).get('wifi') === '1') {
+const _h = location.hostname.toLowerCase();
+if (_h === '192.168.4.1' || _h.endsWith('.local') || _h.endsWith('.lan') ||
+    new URLSearchParams(location.search).get('wifi') === '1') {
   startWifiLive();
+} else if (location.protocol === 'http:' && _h !== '127.0.0.1' && _h !== 'localhost' && !_h.endsWith('.github.io')) {
+  fetch('/api/state', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.type === 'cycle') { startWifiLive(); handleMessage(d); } })
+    .catch(() => {});
 }
 </script>
 
