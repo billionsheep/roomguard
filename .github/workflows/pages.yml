@@ -27,12 +27,12 @@ jobs:
           mkdir -p _site
           cp -r web/* _site/
           mkdir -p _site/firmware
-          FW_URL="https://github.com/${{ github.repository }}/releases/download/v0.2.0/roomguard-esp32c5-v0.2.0.bin"
-          if curl -fsSL "$FW_URL" -o _site/firmware/roomguard-esp32c5-v0.2.0.bin; then
+          FW_URL="https://github.com/${{ github.repository }}/releases/download/v0.2.1/roomguard-esp32c5-v0.2.1.bin"
+          if curl -fsSL "$FW_URL" -o _site/firmware/roomguard-esp32c5-v0.2.1.bin; then
             echo "Bundled release firmware from $FW_URL"
-            ls -lh _site/firmware/roomguard-esp32c5-v0.2.0.bin
+            ls -lh _site/firmware/roomguard-esp32c5-v0.2.1.bin
           else
-            echo "Release v0.2.0 firmware not published yet; deploying web app without binary."
+            echo "Release v0.2.1 firmware not published yet; deploying web app without binary."
           fi
 
       - uses: actions/upload-pages-artifact@v3

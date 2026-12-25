@@ -98,28 +98,56 @@ int main() {
     assert(cam2->spike_ratio >= 3.0f);
     assert((cam2->reasons & kReasonMotionSpike) != 0);
 
-    // 4. BLE: safe Apple Continuity Nearby (0x10) vs separated Find My (0x12)
+    // 4. BLE: safe Apple Continuity Nearby (0x10) vs separated Find My (0x12 0x19) vs Tile
     const uint8_t iphone_adv[] = {0x07, 0xFF, 0x4C, 0x00, 0x10, 0x04, 0x11, 0x22};
     const uint8_t airtag_adv[] = {
         0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x04,
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
     };
+    const uint8_t distant_airtag_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0xAC};
     engine.ingest_ble(iphone_ble, iphone_adv, sizeof(iphone_adv), -50, 20000);
-    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -54, 20000);
+    engine.ingest_ble(distant_airtag_mac, airtag_adv, sizeof(airtag_adv), -69, 20000);
+    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -50, 20000);
     const auto* safe_phone = engine.find_by_id(hash_mac_id(iphone_ble, Band::Ble));
+    const auto* dtag = engine.find_by_id(hash_mac_id(distant_airtag_mac, Band::Ble));
     const auto* tag = engine.find_by_id(hash_mac_id(airtag_mac, Band::Ble));
     assert(safe_phone != nullptr && safe_phone->ble_kind == BleKind::AppleContinuitySafe);
     assert(safe_phone->risk_tier == RiskTier::Background);
+    assert(dtag != nullptr && dtag->ble_kind == BleKind::AppleFindMySeparated);
+    assert(dtag->risk_tier == RiskTier::Background);
     assert(tag != nullptr && tag->ble_kind == BleKind::AppleFindMySeparated);
-    assert(tag->risk_tier == RiskTier::Review);
+    assert(tag->risk_tier == RiskTier::Background);
 
-    // Persistent tracker escalates to Alert after >=3 cycles and >90s
+    // Close separated Find My escalates to Review (never office Alert spam) after >=4 cycles & >=90s;
+    // distant desk Find My (-69 dBm) stays Background.
     engine.begin_cycle();
-    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -54, 70000);
+    engine.ingest_ble(distant_airtag_mac, airtag_adv, sizeof(airtag_adv), -69, 55000);
+    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -50, 55000);
     engine.begin_cycle();
-    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -54, 115000);
-    assert(tag->risk_tier == RiskTier::Alert);
+    engine.ingest_ble(distant_airtag_mac, airtag_adv, sizeof(airtag_adv), -69, 85000);
+    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -50, 85000);
+    engine.begin_cycle();
+    engine.ingest_ble(distant_airtag_mac, airtag_adv, sizeof(airtag_adv), -69, 115000);
+    engine.ingest_ble(airtag_mac, airtag_adv, sizeof(airtag_adv), -50, 115000);
+    assert(dtag->risk_tier == RiskTier::Background);
+    assert(tag->risk_tier == RiskTier::Review);
     assert((tag->reasons & kReasonPersistent) != 0);
+
+    // Dedicated third-party tag (Tile) close (-48 dBm) & persistent escalates to Alert
+    const uint8_t tile_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0xAD};
+    const uint8_t tile_adv_live[] = {0x03, 0x03, 0xED, 0xFE};
+    RadarEngine tag_eng;
+    tag_eng.begin_cycle();
+    tag_eng.ingest_ble(tile_mac, tile_adv_live, sizeof(tile_adv_live), -48, 1000);
+    tag_eng.begin_cycle();
+    tag_eng.ingest_ble(tile_mac, tile_adv_live, sizeof(tile_adv_live), -48, 35000);
+    tag_eng.begin_cycle();
+    tag_eng.ingest_ble(tile_mac, tile_adv_live, sizeof(tile_adv_live), -48, 70000);
+    tag_eng.begin_cycle();
+    tag_eng.ingest_ble(tile_mac, tile_adv_live, sizeof(tile_adv_live), -48, 100000);
+    const auto* tile_e = tag_eng.find_by_id(hash_mac_id(tile_mac, Band::Ble));
+    assert(tile_e != nullptr && tile_e->risk_tier == RiskTier::Alert);
+    assert((tile_e->reasons & kReasonPersistent) != 0);
 
     // 5. Tile / SmartTag / Google FMD UUID parsing
     const uint8_t tile_adv[] = {0x03, 0x03, 0xED, 0xFE};
@@ -155,14 +183,35 @@ int main() {
     assert(!is_camera_ssid("Hotel_Guest_5G"));
     assert(!is_camera_ssid("MVNO_Mobile"));
 
-    // 9. APSTA passive scan record ingestion (5 GHz hidden/camera AP)
+    // 9. Office negative test: idle 5 GHz hidden enterprise AP at -33 dBm stays Background;
+    // hidden CameraMaker AP at -48 dBm hits Review.
     const uint8_t ap_5g_bssid[6] = {0x02, 0x00, 0x00, 0x11, 0x22, 0x33};
     engine.begin_cycle();
-    engine.ingest_ap_scan(ap_5g_bssid, "", Band::Wifi5G, 149, -48, 125000);
+    engine.ingest_ap_scan(ap_5g_bssid, "", Band::Wifi5G, 36, -33, 125000);
     const auto* ap5 = engine.find_by_id(hash_mac_id(ap_5g_bssid, Band::Wifi5G));
-    assert(ap5 != nullptr && ap5->is_ap && ap5->hidden_ssid && ap5->channel == 149);
-    assert(ap5->risk_tier == RiskTier::Review || ap5->risk_tier == RiskTier::Alert);
+    assert(ap5 != nullptr && ap5->is_ap && ap5->hidden_ssid && ap5->channel == 36);
+    assert(ap5->risk_tier == RiskTier::Background && ap5->risk_score < 35);
     assert(engine.stats(125000).total_wifi_5g_frames >= 1);
+
+    const uint8_t cam_ap_5g[6] = {0x24, 0x0F, 0x9B, 0x11, 0x22, 0x44};
+    engine.ingest_ap_scan(cam_ap_5g, "", Band::Wifi5G, 149, -48, 125000);
+    const auto* cap5 = engine.find_by_id(hash_mac_id(cam_ap_5g, Band::Wifi5G));
+    assert(cap5 != nullptr && cap5->risk_tier == RiskTier::Review);
+
+    // 10. get_top_devices sorts ALL active devices before truncating to max_out
+    RadarEngine sort_eng;
+    sort_eng.begin_cycle();
+    for (uint8_t i = 1; i <= 30; ++i) {
+        uint8_t bm[6] = {0x02, 0x00, 0x00, 0x33, 0x00, i};
+        sort_eng.ingest_ap_scan(bm, "OfficeWiFi", Band::Wifi24G, 6, -65, 5000);
+    }
+    uint8_t alert_mac[6] = {0x24, 0x0F, 0x9B, 0x44, 0x55, 0x66};
+    sort_eng.ingest_ap_scan(alert_mac, "IPC-99", Band::Wifi5G, 149, -45, 5000);
+    const DeviceEntry* top[18];
+    const size_t tn = sort_eng.get_top_devices(top, 18, 5500, 60000);
+    assert(tn == 18);
+    assert(top[0]->short_id == hash_mac_id(alert_mac, Band::Wifi5G));
+    assert(top[0]->risk_tier == RiskTier::Alert);
 
     std::printf("rg_core host unit tests: ALL PASSED\n");
     return 0;

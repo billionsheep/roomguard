@@ -16,7 +16,7 @@
 Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)** in Chrome or Edge:
 
 - **No hardware yet?** Click **Demo Mode** to switch across *Safe Room*, *2 To Review*, and *High Alert (Camera + AirTag)* and test the Geiger proximity meter + 10-second wave-hand verifier.
-- **Have an `ESP32-C5` board?** Click **10s Flash Firmware** (powered by [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js) — zero IDE, zero terminal, zero drivers). After flashing **`v0.2.0`**, either:
+- **Have an `ESP32-C5` board?** Click **10s Flash Firmware** (powered by [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js) — zero IDE, zero terminal, zero drivers). After flashing **`v0.2.1`**, either:
   - **Desktop USB Mode**: click **Connect Board (USB)** right in the same browser tab.
   - **Phone No-App Mode (Travel / Hotel)**: unplug from laptop, plug into any power bank, join Wi-Fi **`RoomGuard-XXXX`** on iPhone/Android, and open **`http://192.168.4.1`** (Captive Portal auto-opens on most phones)!
 
@@ -33,11 +33,11 @@ Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.i
 
 ## Bench-Verified Hardware Metrics
 
-Tested on real **Waveshare `ESP32-C5-WIFI6-KIT` (`N32R8`, `ESP32-C5 rev v1.2`, 32 MB Flash / 8 MB PSRAM)** over USB-Serial/JTAG using the single merged release image (`roomguard-esp32c5-v0.2.0.bin`, `1,370,976` bytes @ `0x2000`, flashed in `6.7s` @ `1632 kbit/s`):
+Tested on real **Waveshare `ESP32-C5-WIFI6-KIT` (`N32R8`, `ESP32-C5 rev v1.2`, 32 MB Flash / 8 MB PSRAM)** in a busy office environment (`96` active radios) using the single merged release image (`roomguard-esp32c5-v0.2.1.bin`, `1,374,832` bytes @ `0x2000`, flashed in `6.7s` @ `1635 kbit/s`):
 
-- **Full `APSTA` dual-band sweep (`RoomGuard-XXXX` hotspot ON + `2.4 GHz ch 1–13` + `5 GHz ch 36–64, 149–165` passive scan + `BLE 5`)**: **`~3.52 s`**
-- **Stability**: Zero panics, zero watchdog resets, `scan_err: 0`, `dropped: 0`, `errors: 0`
-- **Live dual-band proof**: Simultaneously serves the `29 KB` gzipped dashboard over `RoomGuard-XXXX` (`http://192.168.4.1`) while capturing real `2.4 GHz` frames, **`5 GHz` frames** (`17–18` active `5 GHz` devices), and passive `BLE 5` advertisements (`8` active devices). Self-traffic and connected phone frames are excluded automatically.
+- **AP-first dual-band sliced sweep (`RoomGuard-XXXX` + `2.4G` / `5G UNII-1` / `5G UNII-3` + `BLE 5`)**: 5.5s home-channel grace window on boot/connect + home-channel rests between slices so phones reconnect reliably and captive portal auto-pops (RFC 8910 DHCP Option 114 + instant DNS `NODATA` for `AAAA`/`HTTPS` + Apple CNA handler).
+- **Zero office false positives**: `96` active devices (`a24: 19–23`, **`a5: 18`**, `able: 55–59`) → **`review: 0`, `alert: 0`**, `scan_err: 0`, `dropped: 0`, `errors: 0`.
+- **Instant lock/unlock**: Hardware-verified `LOCK → UNLOCK` cycle plus optimistic 0ms UI unlock with 3× retry.
 
 ## How Noise & False Positives Are Eliminated
 
@@ -82,7 +82,7 @@ clang++ -std=c++17 -Wall -Wextra -Werror \
 pio run -e waveshare_esp32c5
 ```
 
-Prebuilt merged firmware (`roomguard-esp32c5-v0.2.0.bin`, flash offset **`0x2000`**) + `SHA256SUMS.txt` are published under **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.2.0)**.
+Prebuilt merged firmware (`roomguard-esp32c5-v0.2.1.bin`, flash offset **`0x2000`**) + `SHA256SUMS.txt` are published under **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.2.1)**.
 
 ## Roadmap
 

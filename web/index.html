@@ -646,7 +646,7 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
     <div class="modal-field">
       <label for="flashSource" id="fmSourceLbl">选择固件版本</label>
       <select id="flashSource">
-        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.2.0（支持手机 Wi-Fi 免 App 直连 + USB 双模式）</option>
+        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.2.1（手机 Wi-Fi 免 App 弹页 + 抗误报优化）</option>
         <option value="local" id="fmOptLocal">上传本地自定义 .bin 固件</option>
       </select>
     </div>
@@ -715,13 +715,13 @@ const I18N = {
     glAlert: '高危预警', gsAlert: r => `风险指数 ${r}/100`,
     eyeIdle: '准备就绪',
     tIdle: '插上检测板，10 秒看懂房间无线安全',
-    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。刷入 v0.2.0 后也可插充电宝，手机连热点 RoomGuard-XXXX 打开 192.168.4.1 免 App 体检。',
+    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。刷入 v0.2.1 后也可插充电宝，手机连热点 RoomGuard-XXXX 打开 192.168.4.1 免 App 体检。',
     ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
     flashBtn: '一键刷入固件 (10s)',
     fmTitle: '10 秒浏览器直刷固件 · 零开发环境',
     fmSub: '通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。',
     fmSourceLbl: '选择固件版本',
-    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.2.0（支持手机 Wi-Fi 免 App 直连 + USB 双模式）',
+    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.2.1（手机 Wi-Fi 免 App 弹页 + 抗误报优化）',
     fmOptLocal: '上传本地自定义 .bin 固件',
     fmFileLbl: '选择本地 .bin 文件',
     fmOffsetLbl: '写入起始地址（偏移量）',
@@ -828,13 +828,13 @@ const I18N = {
     glAlert: 'High Alert', gsAlert: r => `Risk Index ${r}/100`,
     eyeIdle: 'Ready',
     tIdle: 'Plug in the board for a 10-second room safety verdict',
-    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict. With v0.2.0, you can also run on a power bank and join Wi-Fi RoomGuard-XXXX (http://192.168.4.1) with zero app.',
+    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict. With v0.2.1, you can also run on a power bank and join Wi-Fi RoomGuard-XXXX (http://192.168.4.1) with zero app.',
     ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
     flashBtn: '10s Flash Firmware',
     fmTitle: '10-Second Browser Flasher · Zero IDE Needed',
     fmSub: 'Writes the official 100% passive RoomGuard firmware directly over Chrome / Edge WebSerial.',
     fmSourceLbl: 'Select Firmware',
-    fmOptC5: 'ESP32-C5 Dual-Band v0.2.0 (Phone Wi-Fi No-App + USB Dual Mode)',
+    fmOptC5: 'ESP32-C5 Dual-Band v0.2.1 (Phone Captive Portal + Anti-FP Fix)',
     fmOptLocal: 'Upload local custom .bin firmware',
     fmFileLbl: 'Choose local .bin file',
     fmOffsetLbl: 'Flash Offset Address',
@@ -927,7 +927,7 @@ const I18N = {
 
 let lang = 'zh';
 let port = null, reader = null, writer = null, keepReading = false;
-let wifiLive = false, wifiPollTimer = null, wifiPolling = false, lastWifiCycle = -1;
+let wifiLive = false, wifiPollTimer = null, wifiPolling = false, lastWifiCycle = -1, unlockGuardUntil = 0;
 let latestMsg = null, latestDevs = [], lockedDev = null;
 let connCycles = 0, sweepAngle = 0;
 let waveHistory = new Array(50).fill(0);
@@ -1051,13 +1051,17 @@ function renderHeroAndSubsystems() {
     $('heroTitle').textContent = t.tIdle;
     $('heroDesc').textContent = t.dIdle;
     $('calBar').classList.remove('show');
-    $('heroActions').innerHTML = `
-      <button class="primary" id="heroBtnConn">${t.ctaConnect}</button>
-      <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>
-      <button class="hero-link-btn" id="heroBtnFlash">${t.ctaFlashLink}</button>`;
-    $('heroBtnConn').onclick = () => connectSerial();
-    $('heroBtnDemo').onclick = () => startDemo('alert');
-    $('heroBtnFlash').onclick = () => openFlashModal();
+    if (wifiLive) {
+      $('heroActions').innerHTML = `<span class="sub">${lang === 'zh' ? '正在同步检测板实时数据…' : 'Syncing live data from board…'}</span>`;
+    } else {
+      $('heroActions').innerHTML = `
+        <button class="primary" id="heroBtnConn">${t.ctaConnect}</button>
+        <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>
+        <button class="hero-link-btn" id="heroBtnFlash">${t.ctaFlashLink}</button>`;
+      $('heroBtnConn').onclick = () => connectSerial();
+      $('heroBtnDemo').onclick = () => startDemo('alert');
+      $('heroBtnFlash').onclick = () => openFlashModal();
+    }
     updateSubPill('pill24', '', '•', t.p24Name, t.pWait);
     updateSubPill('pill5', '', '•', t.p5Name, t.pWait);
     updateSubPill('pillBle', '', '•', t.pBleName, t.pWait);
@@ -1497,19 +1501,38 @@ async function sendCmd(cmd) {
     return;
   }
   if (wifiLive) {
-    try {
-      const res = await fetch('/api/cmd', {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: cmd,
-        cache: 'no-store'
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && typeof data === 'object') handleMessage(data);
+    if (cmd === 'UNLOCK') {
+      unlockGuardUntil = performance.now() + 3500;
+      lockedDev = null;
+      waveHistory.fill(0);
+      resetWaveTest();
+      renderLockPanel();
+    } else if (cmd.startsWith('LOCK')) {
+      unlockGuardUntil = 0;
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1400);
+      try {
+        const res = await fetch('/api/cmd', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: cmd,
+          cache: 'no-store',
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === 'object') handleMessage(data);
+          break;
+        }
+      } catch (_) {
+        clearTimeout(timer);
+        if (attempt < 2) await new Promise(r => setTimeout(r, 220));
       }
-      scheduleWifiPoll(30);
-    } catch (_) {}
+    }
+    scheduleWifiPoll(cmd === 'UNLOCK' ? 600 : 120);
     return;
   }
   if (!writer) return;
@@ -1915,7 +1938,7 @@ $('btnFlashStart').onclick = async () => {
       import('./vendor/esptool-bundle.js'),
       localFile
         ? localFile.arrayBuffer()
-        : fetch('./firmware/roomguard-esp32c5-v0.2.0.bin').then(r => {
+        : fetch('./firmware/roomguard-esp32c5-v0.2.1.bin').then(r => {
             if (!r.ok) throw new Error('Firmware download failed (HTTP ' + r.status + ')');
             return r.arrayBuffer();
           })
@@ -2000,7 +2023,9 @@ async function pollWifiState() {
       if (data && typeof data === 'object') {
         handleMessage(data);
         if (data.lock_dev) {
-          handleMessage({ type: 'lock', dev: data.lock_dev });
+          if (performance.now() >= unlockGuardUntil) {
+            handleMessage({ type: 'lock', dev: data.lock_dev });
+          }
         } else if (data.lock_dev === null && lockedDev) {
           lockedDev = null;
           waveHistory.fill(0);

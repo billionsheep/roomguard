@@ -48,7 +48,7 @@
 #define RG_BOARD_NAME "waveshare_esp32c5"
 #endif
 
-#define RG_FW_VERSION "0.2.0"
+#define RG_FW_VERSION "0.2.1"
 
 static constexpr const char* kTag = "roomguard";
 static constexpr size_t kCaptureSnapLen = 96;
@@ -92,6 +92,8 @@ static char g_ap_ssid[24] = "RoomGuard-0000";
 static std::atomic<bool> g_ap_enabled{true};
 static std::atomic<bool> g_ap_mode_dirty{false};
 static std::atomic<uint8_t> g_ap_clients{0};
+static std::atomic<uint32_t> g_ap_stay_home_until_ms{0};
+static esp_netif_t* g_ap_netif = nullptr;
 static std::atomic<bool> g_ap_client_used[kMaxTrackedClients];
 static volatile uint8_t g_ap_client_macs[kMaxTrackedClients][6] = {};
 static httpd_handle_t g_httpd = nullptr;
@@ -167,6 +169,8 @@ static void wifi_event_handler(void*, esp_event_base_t base, int32_t event_id, v
         const auto* e = static_cast<const wifi_event_ap_staconnected_t*>(event_data);
         add_ap_client(e->mac);
         g_ap_clients.fetch_add(1);
+        // Stay on SoftAP home channel for 5.5s so DHCP, DNS, captive popup & UI load uninterrupted.
+        g_ap_stay_home_until_ms.store(now_ms() + 5500u);
     } else if (event_id == WIFI_EVENT_AP_STADISCONNECTED) {
         const auto* e = static_cast<const wifi_event_ap_stadisconnected_t*>(event_data);
         remove_ap_client(e->mac);
@@ -782,30 +786,37 @@ static void captive_dns_task(void*) {
         if (pos + 5 > len) continue;
         const uint16_t qtype = static_cast<uint16_t>((pkt[pos + 1] << 8) | pkt[pos + 2]);
         const uint16_t qclass = static_cast<uint16_t>((pkt[pos + 3] << 8) | pkt[pos + 4]);
-        if ((qtype != 1u && qtype != 255u) || qclass != 1u) continue;
+        if (qclass != 1u) continue;
         const int q_end = pos + 5;
 
-        // Standard authoritative response pointing to 192.168.4.1
-        pkt[2] = 0x81;  // QR=1, RD=1
+        // Authoritative NOERROR reply; return NODATA immediately for AAAA/HTTPS so phones never stall.
+        pkt[2] = 0x85;  // QR=1, AA=1, RD=1
         pkt[3] = 0x80;  // RA=1, NOERROR
-        pkt[6] = 0x00;
-        pkt[7] = 0x01;  // ANCOUNT = 1
         pkt[8] = 0x00;
         pkt[9] = 0x00;
         pkt[10] = 0x00;
         pkt[11] = 0x00;
 
-        static constexpr uint8_t kAns[16] = {
-            0xC0, 0x0C,              // Pointer to QNAME
-            0x00, 0x01,              // TYPE A
-            0x00, 0x01,              // CLASS IN
-            0x00, 0x00, 0x00, 0x1E,  // TTL 30s
-            0x00, 0x04,              // RDLENGTH 4
-            192, 168, 4, 1           // 192.168.4.1
-        };
-        std::memcpy(pkt + q_end, kAns, sizeof(kAns));
-        sendto(sock, pkt, q_end + sizeof(kAns), 0,
-               reinterpret_cast<struct sockaddr*>(&client), clen);
+        if (qtype == 1u || qtype == 255u) {
+            pkt[6] = 0x00;
+            pkt[7] = 0x01;  // ANCOUNT = 1
+            static constexpr uint8_t kAns[16] = {
+                0xC0, 0x0C,              // Pointer to QNAME
+                0x00, 0x01,              // TYPE A
+                0x00, 0x01,              // CLASS IN
+                0x00, 0x00, 0x00, 0x0A,  // TTL 10s
+                0x00, 0x04,              // RDLENGTH 4
+                192, 168, 4, 1           // 192.168.4.1
+            };
+            std::memcpy(pkt + q_end, kAns, sizeof(kAns));
+            sendto(sock, pkt, q_end + sizeof(kAns), 0,
+                   reinterpret_cast<struct sockaddr*>(&client), clen);
+        } else {
+            pkt[6] = 0x00;
+            pkt[7] = 0x00;  // ANCOUNT = 0 (NODATA)
+            sendto(sock, pkt, q_end, 0,
+                   reinterpret_cast<struct sockaddr*>(&client), clen);
+        }
     }
 
     close(sock);
@@ -864,28 +875,57 @@ static esp_err_t http_cmd_handler(httpd_req_t* req) {
     return httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
 }
 
-static esp_err_t http_404_redirect(httpd_req_t* req, httpd_err_code_t) {
+static esp_err_t http_apple_cna_handler(httpd_req_t* req) {
+    static constexpr const char* kCnaBody =
+        "<!doctype html><html><head><meta charset=\"utf-8\">"
+        "<meta http-equiv=\"refresh\" content=\"0;url=http://192.168.4.1/\">"
+        "<title>RoomGuard</title></head><body>"
+        "<script>location.replace(\"http://192.168.4.1/\");</script>"
+        "<a href=\"http://192.168.4.1/\">RoomGuard</a></body></html>";
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, kCnaBody, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t http_302_redirect(httpd_req_t* req) {
     httpd_resp_set_status(req, "302 Found");
     httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, "Redirecting", HTTPD_RESP_USE_STRLEN);
 }
 
+static esp_err_t http_404_redirect(httpd_req_t* req, httpd_err_code_t) {
+    return http_302_redirect(req);
+}
+
 static void start_portal_services() {
     if (!g_httpd) {
         httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
         cfg.stack_size = 6144;
-        cfg.max_uri_handlers = 6;
+        cfg.max_uri_handlers = 12;
+        cfg.max_open_sockets = 5;
         cfg.lru_purge_enable = true;
         if (httpd_start(&g_httpd, &cfg) == ESP_OK) {
             const httpd_uri_t u_root = {"/", HTTP_GET, http_index_handler, nullptr};
             const httpd_uri_t u_idx = {"/index.html", HTTP_GET, http_index_handler, nullptr};
             const httpd_uri_t u_state = {"/api/state", HTTP_GET, http_state_handler, nullptr};
             const httpd_uri_t u_cmd = {"/api/cmd", HTTP_POST, http_cmd_handler, nullptr};
+            const httpd_uri_t u_cna1 = {"/hotspot-detect.html", HTTP_GET, http_apple_cna_handler, nullptr};
+            const httpd_uri_t u_cna2 = {"/library/test/success.html", HTTP_GET, http_apple_cna_handler, nullptr};
+            const httpd_uri_t u_and1 = {"/generate_204", HTTP_GET, http_302_redirect, nullptr};
+            const httpd_uri_t u_and2 = {"/gen_204", HTTP_GET, http_302_redirect, nullptr};
+            const httpd_uri_t u_win1 = {"/connecttest.txt", HTTP_GET, http_302_redirect, nullptr};
+            const httpd_uri_t u_win2 = {"/ncsi.txt", HTTP_GET, http_302_redirect, nullptr};
             httpd_register_uri_handler(g_httpd, &u_root);
             httpd_register_uri_handler(g_httpd, &u_idx);
             httpd_register_uri_handler(g_httpd, &u_state);
             httpd_register_uri_handler(g_httpd, &u_cmd);
+            httpd_register_uri_handler(g_httpd, &u_cna1);
+            httpd_register_uri_handler(g_httpd, &u_cna2);
+            httpd_register_uri_handler(g_httpd, &u_and1);
+            httpd_register_uri_handler(g_httpd, &u_and2);
+            httpd_register_uri_handler(g_httpd, &u_win1);
+            httpd_register_uri_handler(g_httpd, &u_win2);
             httpd_register_err_handler(g_httpd, HTTPD_404_NOT_FOUND, http_404_redirect);
         }
     }
@@ -908,7 +948,19 @@ static void init_wifi_radio() {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();
-    esp_netif_create_default_wifi_ap();
+    g_ap_netif = esp_netif_create_default_wifi_ap();
+    if (g_ap_netif) {
+        // RFC 8910 DHCP Option 114: advertise captive portal URI directly to iOS/Android.
+        static char kCaptiveUri[] = "http://192.168.4.1/";
+        esp_netif_dhcps_stop(g_ap_netif);
+        const esp_err_t opt_err = esp_netif_dhcps_option(
+            g_ap_netif, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI,
+            kCaptiveUri, sizeof(kCaptiveUri));
+        if (opt_err != ESP_OK) {
+            ESP_LOGW(kTag, "DHCP Option 114 set failed: %d", static_cast<int>(opt_err));
+        }
+        esp_netif_dhcps_start(g_ap_netif);
+    }
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, nullptr));
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
@@ -988,37 +1040,40 @@ static void init_ble_passive() {
     nimble_port_freertos_init(nimble_host_task);
 }
 
-static void run_apsta_passive_scan(bool single_target, rg::Band lock_band, uint8_t lock_ch,
-                                   uint32_t passive_ms, uint32_t home_ms) {
+static bool in_ap_grace_window() {
+    return g_ap_enabled.load() &&
+           static_cast<int32_t>(g_ap_stay_home_until_ms.load() - now_ms()) > 0;
+}
+
+static void wait_home_channel(uint32_t duration_ms) {
+    const uint32_t end = now_ms() + duration_ms;
+    while (static_cast<int32_t>(end - now_ms()) > 0) {
+        poll_usb_commands();
+        apply_ap_mode_if_dirty();
+        if (g_paused.load() || g_engine.lock_target().active || g_ap_mode_dirty.load()) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(40));
+    }
+}
+
+static void run_apsta_scan_slice(uint16_t ghz2_mask, uint32_t ghz5_mask,
+                                 uint32_t passive_ms, uint32_t home_ms) {
+    if (in_ap_grace_window() || g_paused.load() || g_ap_mode_dirty.load()) return;
+
     wifi_scan_config_t scan_cfg = {};
     scan_cfg.show_hidden = true;
     scan_cfg.scan_type = WIFI_SCAN_TYPE_PASSIVE;  // STRICTLY passive — zero Probe Requests
     scan_cfg.scan_time.passive = passive_ms;
     scan_cfg.home_chan_dwell_time = static_cast<uint8_t>(home_ms);
     scan_cfg.channel = 0;
-
-    if (single_target) {
 #if RG_HAS_5GHZ
-        if (lock_band == rg::Band::Wifi5G) {
-            scan_cfg.channel_bitmap.ghz_2_channels = 1u;  // bit0 = bypass 2.4G
-            scan_cfg.channel_bitmap.ghz_5_channels = CHANNEL_TO_BIT(lock_ch);
-        } else {
-            scan_cfg.channel_bitmap.ghz_2_channels = CHANNEL_TO_BIT(lock_ch);
-            scan_cfg.channel_bitmap.ghz_5_channels = 1u;  // bit0 = bypass 5G
-        }
+    scan_cfg.channel_bitmap.ghz_2_channels = ghz2_mask;
+    scan_cfg.channel_bitmap.ghz_5_channels = ghz5_mask;
 #else
-        scan_cfg.channel = lock_ch;
+    (void)ghz5_mask;
+    scan_cfg.channel_bitmap.ghz_2_channels = ghz2_mask;
 #endif
-        g_cur_band.store(static_cast<uint8_t>(lock_band));
-        g_cur_channel.store(lock_ch);
-    } else {
-#if RG_HAS_5GHZ
-        scan_cfg.channel_bitmap.ghz_2_channels = 0x3FFEu;      // 2.4G ch 1–13
-        scan_cfg.channel_bitmap.ghz_5_channels = 0x03E001FEu;  // 5G ch 36–64, 149–165
-#else
-        scan_cfg.channel_bitmap.ghz_2_channels = 0x3FFEu;
-#endif
-    }
 
     esp_wifi_set_promiscuous(true);
     const esp_err_t err = esp_wifi_scan_start(&scan_cfg, true);
@@ -1047,6 +1102,38 @@ static void run_apsta_passive_scan(bool single_target, rg::Band lock_band, uint8
             }
             xSemaphoreGive(g_engine_mtx);
         }
+    }
+}
+
+static void run_apsta_passive_scan(bool single_target, rg::Band lock_band, uint8_t lock_ch,
+                                   uint32_t passive_ms, uint32_t home_ms) {
+    if (single_target) {
+        g_cur_band.store(static_cast<uint8_t>(lock_band));
+        g_cur_channel.store(lock_ch);
+#if RG_HAS_5GHZ
+        if (lock_band == rg::Band::Wifi5G) {
+            run_apsta_scan_slice(1u, CHANNEL_TO_BIT(lock_ch), passive_ms, home_ms);
+        } else {
+            run_apsta_scan_slice(CHANNEL_TO_BIT(lock_ch), 1u, passive_ms, home_ms);
+        }
+#else
+        run_apsta_scan_slice(CHANNEL_TO_BIT(lock_ch), 0u, passive_ms, home_ms);
+#endif
+    } else {
+        // Gentle AP-first sliced scan: short off-channel slices separated by home-channel rests
+        // so phones can always reconnect, load the captive portal, and send UNLOCK promptly.
+        run_apsta_scan_slice(0x3FFEu, 1u, passive_ms, home_ms);
+        wait_home_channel(420);
+#if RG_HAS_5GHZ
+        if (!g_engine.lock_target().active && !g_paused.load()) {
+            run_apsta_scan_slice(1u, 0x000001FEu, passive_ms, home_ms);  // 5G UNII-1 ch 36–64
+            wait_home_channel(420);
+        }
+        if (!g_engine.lock_target().active && !g_paused.load()) {
+            run_apsta_scan_slice(1u, 0x03E00000u, passive_ms, home_ms);  // 5G UNII-3 ch 149–165
+            wait_home_channel(420);
+        }
+#endif
     }
 }
 
@@ -1101,8 +1188,18 @@ static void run_lock_loop() {
             apply_ap_mode_if_dirty();
             if (!g_engine.lock_target().active) break;
             if (!g_ap_enabled.load()) break;
-            run_apsta_passive_scan(true, lt.band, lt.channel, 160, 35);
+            if (in_ap_grace_window()) {
+                vTaskDelay(pdMS_TO_TICKS(60));
+                continue;
+            }
+            run_apsta_passive_scan(true, lt.band, lt.channel, 85, 55);
             emit_lock_json();
+            // Guarantee generous CH 6 home-channel window so POST /api/cmd UNLOCK lands immediately.
+            for (int i = 0; i < 6; ++i) {
+                poll_usb_commands();
+                if (g_lock_update_seq.load() != seq_start || !g_engine.lock_target().active) break;
+                vTaskDelay(pdMS_TO_TICKS(37));
+            }
         }
         return;
     }
@@ -1158,6 +1255,8 @@ extern "C" void app_main(void) {
     refresh_state_json(false, 0);
     if (g_ap_enabled.load()) {
         start_portal_services();
+        // Give auto-reconnecting phones 5s of uninterrupted SoftAP CH 6 on boot.
+        g_ap_stay_home_until_ms.store(now_ms() + 5000u);
     }
 
     std::printf(
@@ -1192,7 +1291,7 @@ extern "C" void app_main(void) {
         }
 
         if (g_ap_enabled.load()) {
-            run_apsta_passive_scan(false, rg::Band::Wifi24G, 0, 65, 30);
+            run_apsta_passive_scan(false, rg::Band::Wifi24G, 0, 45, 55);
         } else {
             hop_wifi_band_sta(rg::Band::Wifi24G, kChannels24G, sizeof(kChannels24G), 80);
 #if RG_HAS_5GHZ
@@ -1203,8 +1302,8 @@ extern "C" void app_main(void) {
         }
 
         if (!g_paused.load() && !g_engine.lock_target().active && !g_ap_mode_dirty.load()) {
-            ble_start_passive(850);
-            const uint32_t end = now_ms() + 880u;
+            ble_start_passive(750);
+            const uint32_t end = now_ms() + 780u;
             while (now_ms() < end && !g_paused.load() &&
                    !g_engine.lock_target().active && !g_ap_mode_dirty.load()) {
                 poll_usb_commands();
@@ -1215,6 +1314,9 @@ extern "C" void app_main(void) {
 
         if (!g_engine.lock_target().active) {
             refresh_state_json(true, 1200);
+            if (g_ap_enabled.load()) {
+                wait_home_channel(850);
+            }
         }
     }
 }

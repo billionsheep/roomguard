@@ -53,7 +53,7 @@ constexpr OuiRule kOuiTable[] = {
     {0xDC, 0xDA, 0x0C, "Espressif", VendorCategory::IoTModule},
     {0x48, 0x27, 0xE2, "Espressif", VendorCategory::IoTModule},
     {0xD8, 0xD6, 0x68, "Beken/IoT", VendorCategory::IoTModule},
-    {0x00, 0xE0, 0x4C, "Realtek", VendorCategory::IoTModule},
+    {0x00, 0xE0, 0x4C, "Realtek", VendorCategory::PersonalPhonePC},
     {0xB0, 0xF8, 0x93, "MXCHIP/IoT", VendorCategory::IoTModule},
 
     // Routers / infrastructure
@@ -324,8 +324,8 @@ ParsedBleAdv parse_ble_adv(const uint8_t* adv, size_t len) {
             if (company == 0x004C) {  // Apple Inc.
                 const uint8_t msg_type = data[2];
                 if (msg_type == 0x12) {  // Find My / Offline Finding
-                    const uint8_t status = (dlen >= 5) ? data[4] : 0;
-                    if ((status & 0x04u) != 0 || dlen >= 27) {
+                    const uint8_t plen = (dlen >= 4) ? data[3] : 0;
+                    if (plen >= 0x19 && dlen >= 27) {
                         out.kind = BleKind::AppleFindMySeparated;
                     } else {
                         out.kind = BleKind::AppleFindMyNearby;
@@ -626,26 +626,42 @@ void RadarEngine::recompute_score(DeviceEntry& d, uint32_t now_ms) {
             case BleKind::AppleContinuitySafe:
                 score = 5;
                 break;
-            case BleKind::AppleFindMySeparated:
+            case BleKind::AppleFindMySeparated: {
+                // Colleagues' closed AirPods cases / iPads across a room emit 0x12 0x19.
+                // Require close proximity + multi-cycle persistence, and cap at Review
+                // so a normal office doesn't scream red Alert.
+                if (d.ema_rssi < -56.0f) {
+                    score = 22;
+                } else {
+                    const uint32_t age = now_ms - d.first_seen_ms;
+                    if (d.seen_cycles >= 4 && age >= 90000u) {
+                        d.reasons |= (kReasonBleTracker | kReasonPersistent | kReasonNearField);
+                        score = 48;
+                    } else {
+                        score = 24;
+                    }
+                }
+                break;
+            }
             case BleKind::TileTracker:
             case BleKind::SamsungSmartTag:
             case BleKind::GoogleFindMy: {
-                d.reasons |= kReasonBleTracker;
-                score = 45;
-                const uint32_t age = now_ms - d.first_seen_ms;
-                const bool persistent = (d.seen_cycles >= 3 && age >= 90000u) ||
-                                        (d.seen_cycles >= 3 && d.ema_rssi >= -55.0f);
-                if (persistent) {
-                    d.reasons |= kReasonPersistent;
-                    score = 80;
-                }
-                if (d.ema_rssi >= -55.0f) {
-                    d.reasons |= kReasonNearField;
+                if (d.ema_rssi < -56.0f) {
+                    score = 22;
+                } else {
+                    d.reasons |= (kReasonBleTracker | kReasonNearField);
+                    const uint32_t age = now_ms - d.first_seen_ms;
+                    if (d.seen_cycles >= 4 && age >= 90000u && d.ema_rssi >= -52.0f) {
+                        d.reasons |= kReasonPersistent;
+                        score = 74;
+                    } else {
+                        score = 46;
+                    }
                 }
                 break;
             }
             case BleKind::AppleFindMyNearby:
-                score = 15;
+                score = 12;
                 break;
             default:
                 score = 5;
@@ -654,34 +670,42 @@ void RadarEngine::recompute_score(DeviceEntry& d, uint32_t now_ms) {
     } else {
         // Wi-Fi 2.4 GHz or 5 GHz multi-signal scoring
         if (d.vendor_cat == VendorCategory::CameraMaker) {
-            score += 25;
+            score += 28;
             d.reasons |= kReasonCameraOui;
         } else if (d.vendor_cat == VendorCategory::IoTModule) {
-            score += 20;
+            score += 18;
             d.reasons |= kReasonIoTOui;
         }
 
-        if (d.hidden_ssid) {
-            score += 25;
-            d.reasons |= kReasonHiddenSsid;
-        } else if (d.camera_ssid) {
-            score += 25;
+        if (d.camera_ssid) {
+            score += 30;
             d.reasons |= kReasonCameraSsid;
+        } else if (d.hidden_ssid) {
+            // Idle enterprise/mesh hidden BSSIDs stay Background unless paired with
+            // camera/IoT traits or sustained uplink traffic.
+            score += 18;
+            d.reasons |= kReasonHiddenSsid;
         }
 
-        if (d.uplink_bps >= 35000u) {
-            score += 35;
+        if (d.uplink_bps >= 32000u) {
+            score += 36;
             d.reasons |= kReasonUplinkStream;
         } else if (d.uplink_bps >= 12000u) {
-            score += 20;
+            score += 22;
             d.reasons |= kReasonUplinkMedium;
         }
 
         if (d.spike_ratio >= 2.8f && d.uplink_bps >= 12000u) {
+            score += 16;
             d.reasons |= kReasonMotionSpike;
         }
 
-        if (d.ema_rssi >= -55.0f) {
+        const bool has_suspicious_trait =
+            d.camera_ssid ||
+            (d.vendor_cat == VendorCategory::CameraMaker) ||
+            (d.uplink_bps >= 10000u) ||
+            (d.vendor_cat == VendorCategory::IoTModule && (d.hidden_ssid || d.uplink_bps >= 4000u));
+        if (d.ema_rssi >= -55.0f && has_suspicious_trait) {
             score += 15;
             d.reasons |= kReasonNearField;
         }
@@ -813,21 +837,25 @@ EngineStats RadarEngine::stats(uint32_t now_ms, uint32_t active_ttl_ms) const {
 
 size_t RadarEngine::get_top_devices(const DeviceEntry** out, size_t max_out,
                                     uint32_t now_ms, uint32_t active_ttl_ms) const {
-    size_t n = 0;
+    if (!out || max_out == 0) return 0;
+    const DeviceEntry* all[kMaxDevices];
+    size_t total = 0;
     for (const auto& d : devices_) {
         if (!d.used) continue;
         if (now_ms - d.last_seen_ms > active_ttl_ms) continue;
-        if (n < max_out) {
-            out[n++] = &d;
-        }
+        all[total++] = &d;
     }
-    // Sort: alerts first, then risk_score desc, then uplink_bps desc, then ema_rssi desc.
-    std::sort(out, out + n, [](const DeviceEntry* a, const DeviceEntry* b) {
+    // Sort ALL active devices before truncating so high-risk targets never hide past max_out.
+    std::sort(all, all + total, [](const DeviceEntry* a, const DeviceEntry* b) {
         if (a->trusted != b->trusted) return !a->trusted;
         if (a->risk_score != b->risk_score) return a->risk_score > b->risk_score;
         if (a->uplink_bps != b->uplink_bps) return a->uplink_bps > b->uplink_bps;
         return a->ema_rssi > b->ema_rssi;
     });
+    const size_t n = std::min(total, max_out);
+    for (size_t i = 0; i < n; ++i) {
+        out[i] = all[i];
+    }
     return n;
 }
 

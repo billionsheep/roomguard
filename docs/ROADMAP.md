@@ -64,7 +64,7 @@
   - Verified on both live USB WebSerial stream from `ESP32-C5` and standalone `APSTA` SoftAP dual-band passive scan (`2.4G + 5G + BLE`) with zero errors.
 - **Evidence**:
   - USB WebSerial Verdict Dashboard verified with zero JS/console errors across idle, calibrating, 3-scenario demo, Geiger homing, 10s wave-hand verifier, and ZH/EN toggle (`8bd27aa`).
-  - `v0.2.0` (`roomguard-esp32c5-v0.2.0.bin`, `1,370,976 B`, embedded `web_index_gz.hpp` `29,260 B` gzip) flashed @ `0x2000` in `6.7 s` (`1632.1 kbit/s`). Live serial capture with `ap_on: true` (`RoomGuard-4C9A`), cycles 9–11 (`~3.52 s`/cycle): `f24: 76 → 93`, `f5: 91 → 115`, `ble: 139 → 187`, `active: 29` (`a24: 3, a5: 18, able: 8`), `review: 2`, `alert: 0`, `scan_err: 0`, `dropped: 0`, `errors: 0`.
+  - `v0.2.1` (`roomguard-esp32c5-v0.2.1.bin`, `1,374,832 B`, SHA-256 `7901e370984535e38fffe54b0e431f91ecae5ee91ab0cf474442d7e326a44981`, embedded `web_index_gz.hpp` `29,520 B` gzip) flashed @ `0x2000` in `6.7 s` (`1634.9 kbit/s`). Office live verification (`RoomGuard-4C9A`, `96` active radios: `a24: 19–23, a5: 18, able: 55–59`): **`review: 0, alert: 0`**, `scan_err: 0, dropped: 0, errors: 0`, `LOCK → UNLOCK` (`lock_dev` cleared) verified. Added 5.5s connect/boot home-channel grace, sliced `APSTA` scans, DHCP Option 114, DNS `AAAA`/`HTTPS` `NODATA`, Apple CNA handler, optimistic 0ms UI unlock + 3× retry, and fixed `get_top_devices` sort-before-truncate.
 
 ## [x] M3 · 10-Second Browser WebSerial Flasher (`esptool-js@0.8.0`)
 
