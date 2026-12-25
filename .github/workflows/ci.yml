@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check no firmware binaries or captures are tracked
+        run: |
+          BAD=$(git ls-files '*.bin' '*.elf' '*.map' '*.pcap' '*.pcapng' 'local-promo/*' 'local-captures/*')
+          if [ -n "$BAD" ]; then
+            echo "Forbidden tracked files found:"
+            echo "$BAD"
+            exit 1
+          fi
+
+      - name: Compile and run pure C++17 rg_core unit tests
+        run: |
+          clang++ -std=c++17 -Wall -Wextra -Werror \
+            -Ilib/rg_core lib/rg_core/rg_core.cpp tests/test_rg_core.cpp \
+            -o /tmp/test_rg_core
+          /tmp/test_rg_core
+
+      - name: Validate web/index.html JavaScript syntax
+        run: |
+          python3 -c '
+          import re, pathlib
+          html = pathlib.Path("web/index.html").read_text(encoding="utf-8")
+          m = re.search(r"<script>(.*)</script>", html, re.S)
+          assert m, "No inline <script> found"
+          pathlib.Path("/tmp/rg_web_check.js").write_text(m.group(1), encoding="utf-8")
+          '
+          node --check /tmp/rg_web_check.js

@@ -54,25 +54,28 @@
 ## [ ] M2 · Bilingual Mobile Radar UI + Geiger Counter Proximity Mode
 
 - **Scope**:
-  - Build a crisp, zero-dependency, single-file gzipped HTML/SVG/WebAudio UI (`web/radar.html`) following the 3-mode UX in [PRD.md](PRD.md):
-    - Bilingual **中 / EN** toggle and 1-tap **"Trust My Devices"** RAM baseline filter.
-    - Animated concentric radar canvas separating **2.4 GHz**, **5 GHz**, and **BLE Tracker** blips with risk colors.
-    - Plain-language suspicious device cards ("Why flagged" + vendor + band + persistence).
-    - **Geiger Finder Mode**: locks onto a target, renders huge real-time RSSI bar + WebAudio sonar beep whose pitch and cadence accelerate as you approach.
+  - Build a crisp, zero-dependency, single-file HTML/SVG/WebAudio Room Security Verdict Dashboard (`web/index.html`) following the 3-mode UX in [PRD.md](PRD.md):
+    - Bilingual **中 / EN** toggle, 240° Safe/Review/Alert verdict gauge, and 1-tap **"Trust My Devices"** RAM baseline filter.
+    - Labeled 3-ring room proximity radar separating background signals from `Review` / `Alert` threats.
+    - Plain-language suspicious device cards + **Geiger Finder Mode** + interactive **10-second wave-hand motion-spike verifier**.
     - **Offline-Camera Physical Checklist**: honest mirror / lens-glint / IR-dot walkthrough.
-  - Dual transport: **USB WebSerial** (plug into Mac/PC Chrome & see radar instantly) + **SoftAP Captive Portal** (`RoomGuard-XXXX`, use with phone + power bank in a hotel room).
+  - Dual transport: **USB WebSerial** (done) + **SoftAP Captive Portal** (`RoomGuard-XXXX`, next).
 - **Hard Gate**:
   - Verified on both live USB WebSerial stream from `ESP32-C5` and phone browser via SoftAP with zero console errors.
-- **Evidence**: _Pending_
+- **Evidence**:
+  - USB WebSerial Verdict Dashboard verified with zero JS/console errors across idle, calibrating, 3-scenario demo, Geiger homing, 10s wave-hand verifier, and ZH/EN toggle (`8bd27aa`).
+  - *Pending*: SoftAP Captive Portal (`RoomGuard-XXXX`) for phone + power-bank operation.
 
-## [ ] M3 · 10-Second Browser WebSerial Flasher (`ESP Web Tools`)
+## [x] M3 · 10-Second Browser WebSerial Flasher (`esptool-js@0.8.0`)
 
 - **Scope**:
-  - GitHub Actions workflow compiling merged release binaries (`esp32c5`, `xiao_esp32c5`, `xiao_esp32s3`) with SHA-256 manifests.
-  - Clean GitHub Pages site hosting **1-click Flash + Live WebSerial Radar** (users plug in board -> click Flash -> done in ~10s, zero IDE/terminal!).
+  - GitHub Actions CI (`rg_core` unit tests + `node --check` + binary-free guard) and GitHub Pages deployment workflow fetching the merged release binary into same-origin `_site/firmware/`.
+  - Integrated `#flashModal` in `web/index.html` using vendored `esptool-js@0.8.0` (`web/vendor/esptool-bundle.js`, lazy-loaded, MAC-masked log output, RTS `hard_reset` safe on `ESP32-C5`).
 - **Hard Gate**:
-  - Real clean browser re-flash test on the `ESP32-C5` board from scratch, followed immediately by live dual-band radar sweep.
-- **Evidence**: _Pending_
+  - Merged `roomguard-esp32c5-v0.1.0.bin` (`0x2000`, `--flash-size 4MB`) flashes cleanly and boots into live dual-band + BLE sweeping on real `ESP32-C5` hardware.
+- **Evidence**:
+  - Flashed `firmware/dist/roomguard-esp32c5-v0.1.0.bin` (`1,235,664 B`, SHA-256 `bb65aa84824b4cf7771de5644f6760b5c79a5e667bdc8029d4d8685d85d6035d`) @ `0x2000` on `/dev/cu.usbmodem1101` in `6.1 s` (`1631.8 kbit/s`), hash verified & RTS reset clean.
+  - Post-flash serial verification (cycles 8–10, `~3.26 s`/cycle): `f24: 21 → 30`, `f5: 119 → 135`, `ble: 130 → 166`, `active: 30` (`a24: 2, a5: 20, able: 8`), `dropped: 0`, `errors: 0`.
 
 ## [ ] M4 · Real Room Detection Accuracy & False-Positive Calibration
 

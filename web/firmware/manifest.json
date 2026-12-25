@@ -1,0 +1,20 @@
+{
+  "name": "RoomGuard",
+  "version": "0.1.0",
+  "builds": [
+    {
+      "id": "esp32c5",
+      "chipFamily": "ESP32-C5",
+      "boards": [
+        "Waveshare ESP32-C5-WIFI6-KIT (N32R8)",
+        "ESP32-C5-DevKitC-1",
+        "Seeed XIAO ESP32-C5"
+      ],
+      "offset": 8192,
+      "offsetHex": "0x2000",
+      "path": "./roomguard-esp32c5-v0.1.0.bin",
+      "sizeBytes": 1235664,
+      "sha256": "bb65aa84824b4cf7771de5644f6760b5c79a5e667bdc8029d4d8685d85d6035d"
+    }
+  ]
+}

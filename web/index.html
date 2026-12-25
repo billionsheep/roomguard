@@ -146,7 +146,7 @@ header{
 .gauge-wrap{position:relative;width:244px;height:208px;display:grid;place-items:center}
 .gauge-wrap svg{width:100%;height:100%;overflow:visible}
 #gaugeFill{transition:stroke-dashoffset .55s cubic-bezier(.22,1,.36,1),stroke .35s}
-#gaugeDot{transition:cx .55s cubic-bezier(.22,1,.36,1),cy .55s cubic-bezier(.22,1,.36,1),fill .35s}
+#gaugeDot{transform-box:view-box;transform-origin:130px 128px;transition:transform .55s cubic-bezier(.22,1,.36,1),fill .35s}
 .gauge-center{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding-top:16px;pointer-events:none;
@@ -360,6 +360,56 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
 .pro-cell .k{font-size:11.5px;color:var(--muted)}
 .pro-cell .v{font:700 18px/1.3 var(--mono);margin-top:2px;font-variant-numeric:tabular-nums;color:var(--ink)}
 
+/* WebSerial 10s Flasher Modal */
+.modal-backdrop{
+  position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
+  background:rgba(4,8,14,.78);backdrop-filter:blur(6px);padding:16px;
+}
+.modal-backdrop.open{display:flex}
+.modal{
+  width:100%;max-width:560px;max-height:92vh;overflow:auto;
+  background:var(--surface);border:1px solid var(--border-hi);border-radius:20px;
+  padding:22px 24px;box-shadow:0 28px 80px -20px rgba(0,0,0,.8);
+}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.modal-head h2{margin:0;font-size:19px;font-weight:800}
+.modal-field{margin-bottom:14px}
+.modal-field label{display:block;font-size:12.5px;font-weight:700;color:#CBD7E6;margin-bottom:6px}
+.modal-field select,.modal-field input[type="file"]{
+  width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);
+  background:var(--surface-3);color:var(--ink);font:13.5px var(--sans);
+}
+.modal-field select:focus-visible,.modal-field input:focus-visible{outline:2px solid var(--scan);outline-offset:1px}
+.flash-custom{display:none}
+.flash-custom.show{display:block}
+.flash-tip{
+  background:var(--surface-3);border:1px solid var(--border);border-radius:12px;
+  padding:11px 13px;font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:14px;
+}
+.flash-prog{display:none;margin:14px 0}
+.flash-prog.show{display:block}
+.flash-bar-track{height:12px;background:#080D14;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.flash-bar-fill{
+  height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,#0EA5E9,#1FD08E);transition:width .18s ease-out;
+}
+.flash-status{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#CBD7E6;margin-top:7px;font-weight:600}
+.flash-banner{
+  display:none;margin:12px 0;padding:11px 13px;border-radius:12px;font-size:13.5px;font-weight:700;
+}
+.flash-banner.show{display:block}
+.flash-banner.ok{background:var(--safe-soft);border:1px solid rgba(31,208,142,.45);color:#98F6CF}
+.flash-banner.err{background:var(--alert-soft);border:1px solid rgba(240,68,82,.55);color:#FFC4CA}
+.flash-log-wrap{margin-top:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-3);overflow:hidden}
+.flash-log-wrap > summary{cursor:pointer;padding:8px 12px;font-size:12px;font-weight:600;color:var(--muted)}
+.flash-log{
+  margin:0;padding:10px 12px;border-top:1px solid var(--border);
+  font:11.5px/1.45 var(--mono);color:#A8BCD6;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+}
+.modal-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+.hero-link-btn{background:transparent;border:none;color:var(--scan);padding:6px 4px;font-size:13px;font-weight:600}
+.hero-link-btn:hover:not(:disabled){background:transparent;color:#7EE2FF;text-decoration:underline}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
@@ -386,6 +436,7 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
     </div>
     <div class="hdr-actions">
       <button class="primary" id="btnConnect">连接检测板 (USB)</button>
+      <button class="safe-btn" id="btnOpenFlash">一键刷入固件 (10s)</button>
       <button class="ghost" id="btnDemo">演示体验</button>
       <button class="ghost" id="btnBeep">声呐音: 关</button>
       <button class="ghost" id="btnLang">EN</button>
@@ -582,6 +633,65 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
   </details>
 </div>
 
+<div class="modal-backdrop" id="flashModal" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="fmTitle">10 秒浏览器直刷固件 · 零开发环境</h2>
+        <div class="sub" id="fmSub" style="margin-top:4px">通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。</div>
+      </div>
+      <button class="ghost small" id="btnFlashX" aria-label="关闭">✕</button>
+    </div>
+
+    <div class="modal-field">
+      <label for="flashSource" id="fmSourceLbl">选择固件版本</label>
+      <select id="flashSource">
+        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.1.0（微雪 C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE）</option>
+        <option value="local" id="fmOptLocal">上传本地自定义 .bin 固件</option>
+      </select>
+    </div>
+
+    <div class="flash-custom" id="flashCustomWrap">
+      <div class="modal-field">
+        <label for="flashFile" id="fmFileLbl">选择本地 .bin 文件</label>
+        <input type="file" id="flashFile" accept=".bin">
+      </div>
+      <div class="modal-field">
+        <label for="flashOffset" id="fmOffsetLbl">写入起始地址（偏移量）</label>
+        <select id="flashOffset">
+          <option value="0x2000" id="fmOff2000">0x2000（ESP32-C5 / C6 合并固件）</option>
+          <option value="0x0" id="fmOff0">0x0（通用合并固件 / S3）</option>
+          <option value="0x10000" id="fmOff10000">0x10000（仅 App 分区）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="flash-tip" id="fmTip">
+      ① 用数据线插微雪 C5 丝印 <strong>USB</strong> 口（需 Chrome / Edge 浏览器）。<br>
+      ② 刷机前会自动断开当前实时监测连接，避免串口占用。<br>
+      ③ 若一直停在连接中，按住板载 <strong>BOOT</strong> 键点一下 <strong>RESET</strong> 后松开即可进入下载模式。
+    </div>
+
+    <div class="flash-prog" id="flashProg">
+      <div class="flash-bar-track"><div class="flash-bar-fill" id="flashBarFill"></div></div>
+      <div class="flash-status"><span id="flashStatusTxt"></span><span id="flashPct" style="font-family:var(--mono)">0%</span></div>
+    </div>
+
+    <div class="flash-banner" id="flashBanner" role="status"></div>
+
+    <details class="flash-log-wrap">
+      <summary id="fmLogSummary">查看刷机日志（已自动脱敏设备 MAC）</summary>
+      <pre class="flash-log" id="flashLog"></pre>
+    </details>
+
+    <div class="modal-actions">
+      <button class="ghost" id="btnFlashClose">关闭</button>
+      <button class="primary" id="btnFlashStart">选择串口并开始刷入</button>
+      <button class="safe-btn" id="btnFlashDoneGo" style="display:none">刷入成功！立即开始房间安全体检 →</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const ARC_LEN = 402.12;
 const GAUGE_CX = 130, GAUGE_CY = 128, GAUGE_R = 96;
@@ -606,7 +716,31 @@ const I18N = {
     eyeIdle: '准备就绪',
     tIdle: '插上检测板，10 秒看懂房间无线安全',
     dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。',
-    ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示',
+    ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
+    flashBtn: '一键刷入固件 (10s)',
+    fmTitle: '10 秒浏览器直刷固件 · 零开发环境',
+    fmSub: '通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。',
+    fmSourceLbl: '选择固件版本',
+    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.1.0（微雪 C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE）',
+    fmOptLocal: '上传本地自定义 .bin 固件',
+    fmFileLbl: '选择本地 .bin 文件',
+    fmOffsetLbl: '写入起始地址（偏移量）',
+    fmOff2000: '0x2000（ESP32-C5 / C6 合并固件）',
+    fmOff0: '0x0（通用合并固件 / S3）',
+    fmOff10000: '0x10000（仅 App 分区）',
+    fmTip: '① 用数据线插微雪 C5 丝印 <strong>USB</strong> 口（需 Chrome / Edge 浏览器）。<br>② 刷机前会自动断开当前实时监测连接，避免串口占用。<br>③ 若一直停在连接中，按住板载 <strong>BOOT</strong> 键点一下 <strong>RESET</strong> 后松开即可进入下载模式。',
+    fmLogSummary: '查看刷机日志（已自动脱敏设备 MAC）',
+    fmStart: '选择串口并开始刷入', fmFlashing: '正在刷入…', fmClose: '关闭',
+    fmSuccessBanner: '刷入成功！固件已写入并完成校验与重启。',
+    fmSuccessCta: '刷入成功！立即开始房间安全体检 →',
+    fmErrNeedFile: '请先选择一个本地 .bin 固件文件。',
+    fmErrNoSerial: '请使用 Chrome 或 Edge 浏览器打开以启用 WebSerial 网页刷机。',
+    fmStatusPrep: '正在下载并加载刷机引擎…',
+    fmStatusConn: '请在浏览器弹窗中选择 USB 串口并连接芯片…',
+    fmStatusWrite: p => `正在写入固件… ${p}%`,
+    fmStatusReset: '写入与校验完成，正在重启检测板…',
+    fmStatusDone: '全部完成（100%）',
+    fmStatusFail: '刷机未完成，可展开日志查看原因并重试。',
     eyeScan: '正在建立房间基准',
     tScan: c => `正在扫描房间无线信号…（第 ${c}/3 轮）`,
     dScan: '请先把你自己的手机、平板或笔记本放在检测板附近，稍后可一键排除随身设备。',
@@ -695,7 +829,31 @@ const I18N = {
     eyeIdle: 'Ready',
     tIdle: 'Plug in the board for a 10-second room safety verdict',
     dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict.',
-    ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo',
+    ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
+    flashBtn: '10s Flash Firmware',
+    fmTitle: '10-Second Browser Flasher · Zero IDE Needed',
+    fmSub: 'Writes the official 100% passive RoomGuard firmware directly over Chrome / Edge WebSerial.',
+    fmSourceLbl: 'Select Firmware',
+    fmOptC5: 'ESP32-C5 Dual-Band v0.1.0 (Waveshare C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE)',
+    fmOptLocal: 'Upload local custom .bin firmware',
+    fmFileLbl: 'Choose local .bin file',
+    fmOffsetLbl: 'Flash Offset Address',
+    fmOff2000: '0x2000 (ESP32-C5 / C6 merged)',
+    fmOff0: '0x0 (Merged 0x0 / S3)',
+    fmOff10000: '0x10000 (App partition only)',
+    fmTip: '① Plug into the board’s labeled <strong>USB</strong> port using Chrome or Edge.<br>② Any active radar serial session closes automatically before flashing.<br>③ If stuck connecting, hold <strong>BOOT</strong>, tap <strong>RESET</strong>, then release BOOT.',
+    fmLogSummary: 'Show flash log (MAC addresses auto-masked)',
+    fmStart: 'Select Port & Flash', fmFlashing: 'Flashing…', fmClose: 'Close',
+    fmSuccessBanner: 'Flashed & verified! Your board has been rebooted.',
+    fmSuccessCta: 'Done! Start Room Safety Check →',
+    fmErrNeedFile: 'Please select a local .bin firmware file first.',
+    fmErrNoSerial: 'Please open in Chrome or Edge to use the WebSerial flasher.',
+    fmStatusPrep: 'Downloading firmware & loading flasher…',
+    fmStatusConn: 'Choose the USB serial port in the browser prompt…',
+    fmStatusWrite: p => `Writing firmware… ${p}%`,
+    fmStatusReset: 'Verified! Rebooting board…',
+    fmStatusDone: 'Complete (100%)',
+    fmStatusFail: 'Flashing did not finish — open the log for details and retry.',
     eyeScan: 'Building room baseline',
     tScan: c => `Scanning room wireless signals… (Cycle ${c}/3)`,
     dScan: 'Keep your own phone, tablet, or laptop near the board so you can exclude them in one tap.',
@@ -804,9 +962,7 @@ function setGauge(pct, color, label, sub) {
   const p = Math.max(0, Math.min(1, pct));
   $('gaugeFill').style.strokeDashoffset = (ARC_LEN * (1 - p)).toFixed(2);
   $('gaugeFill').style.stroke = color;
-  const pt = gaugeCoords(p);
-  $('gaugeDot').setAttribute('cx', pt.x.toFixed(1));
-  $('gaugeDot').setAttribute('cy', pt.y.toFixed(1));
+  $('gaugeDot').style.transform = `rotate(${(p * 240).toFixed(1)}deg)`;
   $('gaugeDot').setAttribute('fill', color);
   $('gaugeLabel').textContent = label;
   $('gaugeLabel').style.color = color === '#334761' ? 'var(--muted)' : color;
@@ -896,9 +1052,11 @@ function renderHeroAndSubsystems() {
     $('calBar').classList.remove('show');
     $('heroActions').innerHTML = `
       <button class="primary" id="heroBtnConn">${t.ctaConnect}</button>
-      <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>`;
+      <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>
+      <button class="hero-link-btn" id="heroBtnFlash">${t.ctaFlashLink}</button>`;
     $('heroBtnConn').onclick = () => connectSerial();
     $('heroBtnDemo').onclick = () => startDemo('alert');
+    $('heroBtnFlash').onclick = () => openFlashModal();
     updateSubPill('pill24', '', '•', t.p24Name, t.pWait);
     updateSubPill('pill5', '', '•', t.p5Name, t.pWait);
     updateSubPill('pillBle', '', '•', t.pBleName, t.pWait);
@@ -1170,7 +1328,23 @@ function applyLang() {
   document.title = t.pageTitle;
   $('hdrSub').textContent = t.subtitle;
   $('btnConnect').textContent = port ? t.disconnect : t.connect;
+  $('btnOpenFlash').textContent = t.flashBtn;
   $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
+  $('fmTitle').textContent = t.fmTitle;
+  $('fmSub').textContent = t.fmSub;
+  $('fmSourceLbl').textContent = t.fmSourceLbl;
+  $('fmOptC5').textContent = t.fmOptC5;
+  $('fmOptLocal').textContent = t.fmOptLocal;
+  $('fmFileLbl').textContent = t.fmFileLbl;
+  $('fmOffsetLbl').textContent = t.fmOffsetLbl;
+  $('fmOff2000').textContent = t.fmOff2000;
+  $('fmOff0').textContent = t.fmOff0;
+  $('fmOff10000').textContent = t.fmOff10000;
+  $('fmTip').innerHTML = t.fmTip;
+  $('fmLogSummary').textContent = t.fmLogSummary;
+  $('btnFlashClose').textContent = t.fmClose;
+  if (!isFlashing) $('btnFlashStart').textContent = t.fmStart;
+  $('btnFlashDoneGo').textContent = t.fmSuccessCta;
   $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
   $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
   const pill = $('connPill');
@@ -1613,7 +1787,157 @@ function drawWave() {
 }
 drawWave();
 
+// 10-Second WebSerial Firmware Flasher (esptool-js@0.8.0 lazy-loaded)
+let isFlashing = false;
+const MAC_MASK_RE = /([0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}):[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:([0-9a-fA-F]{2})/g;
+function maskMac(str) { return String(str ?? '').replace(MAC_MASK_RE, '$1:**:**:$2'); }
+function appendFlashLog(str) {
+  const el = $('flashLog');
+  el.textContent += maskMac(str);
+  el.scrollTop = el.scrollHeight;
+}
+function resetFlashUI() {
+  $('flashProg').classList.remove('show');
+  $('flashBarFill').style.width = '0%';
+  $('flashPct').textContent = '0%';
+  $('flashStatusTxt').textContent = '';
+  $('flashBanner').className = 'flash-banner';
+  $('flashBanner').textContent = '';
+  $('btnFlashDoneGo').style.display = 'none';
+  $('flashLog').textContent = '';
+}
+function openFlashModal() {
+  resetFlashUI();
+  $('flashModal').classList.add('open');
+  $('btnFlashStart').disabled = false;
+  $('btnFlashStart').textContent = I18N[lang].fmStart;
+}
+function closeFlashModal() {
+  if (isFlashing) return;
+  $('flashModal').classList.remove('open');
+}
+$('btnOpenFlash').onclick = openFlashModal;
+$('btnFlashClose').onclick = closeFlashModal;
+$('btnFlashX').onclick = closeFlashModal;
+$('flashModal').addEventListener('click', e => { if (e.target === $('flashModal')) closeFlashModal(); });
+$('flashSource').onchange = () => {
+  $('flashCustomWrap').classList.toggle('show', $('flashSource').value === 'local');
+};
+$('btnFlashDoneGo').onclick = () => {
+  $('flashModal').classList.remove('open');
+  connectSerial();
+};
+
+$('btnFlashStart').onclick = async () => {
+  const t = I18N[lang];
+  if (isFlashing) return;
+  if (!('serial' in navigator)) {
+    $('flashBanner').className = 'flash-banner show err';
+    $('flashBanner').textContent = t.fmErrNoSerial;
+    return;
+  }
+  const source = $('flashSource').value;
+  let flashOffset = 0x2000;
+  let localFile = null;
+  if (source === 'local') {
+    localFile = $('flashFile').files?.[0] || null;
+    if (!localFile) {
+      $('flashBanner').className = 'flash-banner show err';
+      $('flashBanner').textContent = t.fmErrNeedFile;
+      return;
+    }
+    flashOffset = parseInt($('flashOffset').value, 16) || 0x2000;
+  }
+
+  isFlashing = true;
+  resetFlashUI();
+  $('flashProg').classList.add('show');
+  $('btnFlashStart').disabled = true;
+  $('btnFlashStart').textContent = t.fmFlashing;
+  $('btnFlashClose').disabled = true;
+  $('btnFlashX').disabled = true;
+
+  let transport = null;
+  try {
+    if (port) await disconnectSerial();
+    stopDemo();
+
+    $('flashStatusTxt').textContent = t.fmStatusPrep;
+    appendFlashLog('Loading esptool-js bundle...\n');
+    const [{ ESPLoader, Transport }, binBuf] = await Promise.all([
+      import('./vendor/esptool-bundle.js'),
+      localFile
+        ? localFile.arrayBuffer()
+        : fetch('./firmware/roomguard-esp32c5-v0.1.0.bin').then(r => {
+            if (!r.ok) throw new Error('Firmware download failed (HTTP ' + r.status + ')');
+            return r.arrayBuffer();
+          })
+    ]);
+    const binBytes = new Uint8Array(binBuf);
+    appendFlashLog(`Firmware ready: ${binBytes.byteLength} bytes @ 0x${flashOffset.toString(16)}\n`);
+
+    $('flashStatusTxt').textContent = t.fmStatusConn;
+    const flashPort = await navigator.serial.requestPort();
+    transport = new Transport(flashPort);
+    const terminal = {
+      clean() { $('flashLog').textContent = ''; },
+      writeLine(data) { appendFlashLog(data + '\n'); },
+      write(data) { appendFlashLog(data); }
+    };
+    const esploader = new ESPLoader({
+      transport,
+      baudrate: 115200,
+      romBaudrate: 115200,
+      terminal
+    });
+
+    const chip = await esploader.main();
+    appendFlashLog(`Detected chip: ${chip}\n`);
+
+    await esploader.writeFlash({
+      fileArray: [{ data: binBytes, address: flashOffset }],
+      flashSize: 'keep',
+      flashMode: 'keep',
+      flashFreq: 'keep',
+      eraseAll: false,
+      compress: true,
+      reportProgress: (_idx, written, total) => {
+        const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+        $('flashBarFill').style.width = `${pct}%`;
+        $('flashPct').textContent = `${pct}%`;
+        $('flashStatusTxt').textContent = t.fmStatusWrite(pct);
+      }
+    });
+
+    $('flashStatusTxt').textContent = t.fmStatusReset;
+    // Pass usingUsbOtg=false so RTS HardReset runs (avoids ESP32-C5 unimplemented watchdogReset).
+    await esploader.after('hard_reset', false);
+    await transport.disconnect();
+    transport = null;
+
+    $('flashBarFill').style.width = '100%';
+    $('flashPct').textContent = '100%';
+    $('flashStatusTxt').textContent = t.fmStatusDone;
+    $('flashBanner').className = 'flash-banner show ok';
+    $('flashBanner').textContent = t.fmSuccessBanner;
+    $('btnFlashDoneGo').style.display = 'inline-flex';
+  } catch (err) {
+    console.error(err);
+    appendFlashLog(`\nERROR: ${err?.message || err}\n`);
+    $('flashStatusTxt').textContent = t.fmStatusFail;
+    $('flashBanner').className = 'flash-banner show err';
+    $('flashBanner').textContent = maskMac(err?.message || String(err));
+    if (transport) { try { await transport.disconnect(); } catch (_) {} }
+  } finally {
+    isFlashing = false;
+    $('btnFlashStart').disabled = false;
+    $('btnFlashStart').textContent = I18N[lang].fmStart;
+    $('btnFlashClose').disabled = false;
+    $('btnFlashX').disabled = false;
+  }
+};
+
 applyLang();
 </script>
+
 </body>
-</html>
