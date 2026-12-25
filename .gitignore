@@ -1,0 +1,26 @@
+# Build & PlatformIO artifacts
+/.pio/
+/build/
+/managed_components/
+/sdkconfig
+/sdkconfig.old
+/firmware/dist/
+*.bin
+*.elf
+*.map
+
+# Node / Web flasher
+node_modules/
+dist/
+
+# Local private captures / test logs (NEVER commit real user MACs/SSIDs!)
+/local-captures/
+*.pcap
+*.pcapng
+*.csv
+*.log
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
