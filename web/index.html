@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoomGuard · 双频隐私雷达控制台 (ESP32-C5)</title>
+<style>
+:root{
+  --bg:#060b14;--panel:#0e1726;--panel2:#132035;--line:#223452;
+  --ink:#eef5ff;--muted:#89a1c4;--cyan:#36d9ff;--green:#2ce69b;
+  --amber:#ffbe3d;--red:#ff4d5a;--blue:#4c8dff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 20% 0%,#0f223d 0%,var(--bg) 52%);color:var(--ink);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;min-height:100vh}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:12px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.dot.alert{background:var(--red);box-shadow:0 0 16px var(--red);animation:pulse .6s infinite alternate}
+.dot.review{background:var(--amber);box-shadow:0 0 14px var(--amber)}
+.dot.ok{background:var(--green);box-shadow:0 0 14px var(--green)}
+@keyframes pulse{from{opacity:.45;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
+h1{margin:0;font-size:21px;letter-spacing:-.3px}
+.sub{color:var(--muted);font-size:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;
+  padding:8px 14px;font:600 13px inherit;cursor:pointer;transition:transform .1s,border-color .15s,background .15s}
+button:hover{border-color:var(--cyan);background:#182b47}
+button:active{transform:translateY(1px)}
+button.primary{background:linear-gradient(135deg,#1d63ff,#0ea5e9);border-color:transparent;color:#fff}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{background:#471821;border-color:var(--red);color:#ffd5d9}
+button.ghost{background:transparent}
+button:disabled{opacity:.45;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font:700 22px/1.25 "SF Mono",Menlo,monospace;margin-top:2px}
+.v.c5{color:var(--cyan)}.v.ok{color:var(--green)}.v.warn{color:var(--amber)}.v.bad{color:var(--red)}
+.main{display:grid;grid-template-columns:minmax(310px,430px) 1fr;gap:16px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{margin:0 0 10px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#radarBox{position:relative;width:100%;aspect-ratio:1/1;max-width:400px;margin:0 auto}
+canvas#radar{width:100%;height:100%;display:block}
+.legend{display:flex;justify-content:center;gap:14px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.status-line{margin-top:10px;font:12px "SF Mono",Menlo,monospace;color:var(--muted);text-align:center}
+.lock-panel{display:none;background:linear-gradient(180deg,#181f38,#0e1726);border:1px solid var(--cyan);border-radius:16px;padding:16px;margin-bottom:16px}
+.lock-panel.active{display:block}
+.lock-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.prox-wrap{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:center;margin:14px 0}
+.prox-num{font:800 44px/1 "SF Mono",Menlo,monospace;color:var(--cyan)}
+.bar-bg{height:22px;background:#0a111f;border-radius:999px;border:1px solid var(--line);overflow:hidden}
+.bar-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transition:width .12s}
+.spike-box{margin-top:12px;background:#09101c;border:1px solid var(--line);border-radius:12px;padding:12px}
+.spike-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px;gap:8px;flex-wrap:wrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font:700 11px "SF Mono",Menlo,monospace;border:1px solid transparent}
+.b-5g{background:#0b2f45;color:var(--cyan);border-color:#1f6a8c}
+.b-24{background:#182840;color:#9fc2ff;border-color:#2c4d7a}
+.b-ble{background:#2d1f47;color:#c7a6ff;border-color:#573b8a}
+.b-alert{background:#47161e;color:#ff9ba3;border-color:var(--red)}
+.b-review{background:#423012;color:#ffd275;border-color:var(--amber)}
+.b-ok{background:#11362b;color:#7df0c0;border-color:#1f6e54}
+.b-trust{background:#182233;color:#8fa5c4;border-color:#30415c}
+canvas#wave{width:100%;height:110px;display:block}
+.list{display:flex;flex-direction:column;gap:10px;max-height:540px;overflow:auto;padding-right:2px}
+.dev{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;transition:border-color .15s}
+.dev:hover{border-color:var(--cyan)}
+.dev.alert{border-color:rgba(255,77,90,.7);background:linear-gradient(90deg,rgba(255,77,90,.12),var(--panel2))}
+.dev.review{border-color:rgba(255,190,61,.55)}
+.dev.trusted{opacity:.48}
+.dev-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dev-title{font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dev-meta{font:12px "SF Mono",Menlo,monospace;color:var(--muted);margin-top:4px}
+.reasons{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.chip{font-size:11px;background:#0a1220;border:1px solid var(--line);color:#c7d9f2;padding:2px 8px;border-radius:999px}
+.checklist{margin-top:16px}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;color:#cbd9ef;font-size:13px}
+.chk:last-child{border-bottom:0}
+.chk input{margin-top:3px;accent-color:var(--green)}
+.note{margin-top:12px;padding:10px 12px;border-radius:10px;background:#0a1322;border:1px solid var(--line);color:var(--muted);font-size:12px}
+.empty{padding:28px 12px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="dot" id="hdrDot"></div>
+      <div>
+        <h1>RoomGuard <span style="font-size:13px;color:var(--cyan);font-weight:600">2.4G + 5G + BLE</span></h1>
+        <div class="sub" data-i18n="subtitle">100% 被动合法监听 · 微雪 ESP32-C5 双频隐私雷达控制台</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="btnConnect" data-i18n="connect">连接 ESP32-C5 (USB)</button>
+      <button id="btnTrust" disabled data-i18n="trust">排除随身设备</button>
+      <button id="btnLockAuto" disabled data-i18n="lockAuto">锁定最强可疑</button>
+      <button id="btnBeep" data-i18n="beepOff">声呐音: 关</button>
+      <button class="ghost" id="btnDemo" data-i18n="demo">演示模式</button>
+      <button class="ghost" id="btnLang">EN</button>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="k">2.4 GHz <span data-i18n="frames">帧</span></div><div class="v" id="sF24">0</div></div>
+    <div class="stat"><div class="k">5 GHz <span data-i18n="frames">帧</span></div><div class="v c5" id="sF5">0</div></div>
+    <div class="stat"><div class="k">BLE <span data-i18n="advs">广播</span></div><div class="v" id="sBle">0</div></div>
+    <div class="stat"><div class="k" data-i18n="active">活跃终端</div><div class="v ok" id="sActive">0</div></div>
+    <div class="stat"><div class="k" data-i18n="review">待复核</div><div class="v warn" id="sReview">0</div></div>
+    <div class="stat"><div class="k" data-i18n="alert">高危警报</div><div class="v bad" id="sAlert">0</div></div>
+  </section>
+
+  <section class="lock-panel" id="lockPanel">
+    <div class="lock-top">
+      <div>
+        <div class="sub" data-i18n="lockTitle">声光盖革寻物 & 挥手流量跳变验真</div>
+        <h2 style="margin:2px 0 0" id="lockName">—</h2>
+      </div>
+      <div class="actions">
+        <button class="danger" id="btnUnlock" data-i18n="unlock">解锁回双频巡航</button>
+      </div>
+    </div>
+    <div class="prox-wrap">
+      <div>
+        <div class="prox-num" id="proxNum">0</div>
+        <div class="sub" id="lockRssi">— dBm</div>
+      </div>
+      <div>
+        <div class="bar-bg"><div class="bar-fill" id="proxBar"></div></div>
+        <div class="sub" style="margin-top:6px" id="lockHint" data-i18n="waveHint">拿起小板走近可疑位置；静止 3 秒后对着目标大幅挥手，观察下方上行流量是否同步暴涨。</div>
+      </div>
+    </div>
+    <div class="spike-box">
+      <div class="spike-head">
+        <span data-i18n="waveChart">实时上行流量 (KB/s · 区分待机灯泡与动态推流摄像头)</span>
+        <span id="spikeBadge" class="badge b-ok">1.0×</span>
+      </div>
+      <canvas id="wave" width="760" height="110"></canvas>
+    </div>
+  </section>
+
+  <div class="main">
+    <div class="card">
+      <h2>
+        <span data-i18n="radarTitle">同心圆距离雷达</span>
+        <span class="sub" id="connTag" data-i18n="disconnected">未连接</span>
+      </h2>
+      <div id="radarBox"><canvas id="radar" width="420" height="420"></canvas></div>
+      <div class="legend">
+        <span><i style="background:var(--cyan)"></i>5 GHz</span>
+        <span><i style="background:var(--blue)"></i>2.4 GHz</span>
+        <span><i style="background:#b983ff"></i>BLE</span>
+        <span><i style="background:var(--red)"></i><span data-i18n="legAlert">高危</span></span>
+      </div>
+      <div class="status-line" id="statusLine">cycle #0 · passive listen-only</div>
+      <div class="note" data-i18n="privacyNote">隐私保护：板卡默认遮蔽邻近设备中间 MAC 且不落盘保存任何 SSID / MAC；无线电无法发现纯离线插 SD 卡录像设备。</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>
+          <span data-i18n="devList">实时发现设备（点击任意项进入盖革定位）</span>
+          <span class="sub" id="devCount">0</span>
+        </h2>
+        <div class="list" id="devList">
+          <div class="empty" data-i18n="emptyHint">点击右上角「连接 ESP32-C5 (USB)」（需 Chrome / Edge），或点「演示模式」先看效果。</div>
+        </div>
+      </div>
+
+      <div class="card checklist">
+        <h2 data-i18n="chkTitle">60 秒离线镜头物理排查清单（无线电补盲）</h2>
+        <label class="chk"><input type="checkbox"><span data-i18n="chk1">关灯后用手机相机慢扫暗处，检查插座/烟感/时钟是否有微弱红外红点。</span></label>
+        <label class="chk"><input type="checkbox"><span data-i18n="chk2">打开手机手电筒贴近眼睛侧照出风口、路由器孔位，寻找针孔镀膜反光。</span></label>
+        <label class="chk"><input type="checkbox"><span data-i18n="chk3">手指抵住镜面：指尖与倒影间无任何间隙需警惕双面镜。</span></label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  zh: {
+    subtitle: "100% 被动合法监听 · 微雪 ESP32-C5 双频隐私雷达控制台",
+    connect: "连接 ESP32-C5 (USB)", disconnect: "断开连接",
+    trust: "排除随身设备", lockAuto: "锁定最强可疑", unlock: "解锁回双频巡航",
+    beepOff: "声呐音: 关", beepOn: "声呐音: 开", demo: "演示模式", demoStop: "停止演示",
+    frames: "帧", advs: "广播", active: "活跃终端", review: "待复核", alert: "高危警报",
+    lockTitle: "声光盖革寻物 & 挥手流量跳变验真",
+    waveHint: "拿起小板走近可疑位置；静止 3 秒后对着目标大幅挥手，观察下方上行流量是否同步暴涨。",
+    waveChart: "实时上行流量 (KB/s · 区分待机灯泡与动态推流摄像头)",
+    radarTitle: "同心圆距离雷达", disconnected: "未连接", connected: "已连接 · 实时",
+    legAlert: "高危",
+    privacyNote: "隐私保护：板卡默认遮蔽邻近设备中间 MAC 且不落盘保存任何 SSID / MAC；无线电无法发现纯离线插 SD 卡录像设备。",
+    devList: "实时发现设备（点击任意项进入盖革定位）",
+    emptyHint: "点击右上角「连接 ESP32-C5 (USB)」（需 Chrome / Edge），或点「演示模式」先看效果。",
+    chkTitle: "60 秒离线镜头物理排查清单（无线电补盲）",
+    chk1: "关灯后用手机相机慢扫暗处，检查插座/烟感/时钟是否有微弱红外红点。",
+    chk2: "打开手机手电筒贴近眼睛侧照出风口、路由器孔位，寻找针孔镀膜反光。",
+    chk3: "手指抵住镜面：指尖与倒影间无任何间隙需警惕双面镜。",
+    r: ["摄像厂商OUI","IoT模组OUI","隐藏热点","疑似摄像SSID","持续上行视频流","中等上行流量","近场强信号","蓝牙防丢器","多轮持久出现","流量突发跳变"],
+    tier: {alert:"高危",review:"复核",background:"背景"},
+    trusted: "已信任", spike: "疑似动作触发跳变!",
+    ble: {apple_safe:"Apple日常设备",airtag_nearby:"Find My近场",airtag_sep:"AirTag分离态",tile:"Tile追踪器",smarttag:"Samsung追踪器",google_fmd:"Google定位器",ble:"普通BLE"}
+  },
+  en: {
+    subtitle: "100% Passive Listen-Only · Waveshare ESP32-C5 Dual-Band Privacy Radar",
+    connect: "Connect ESP32-C5 (USB)", disconnect: "Disconnect",
+    trust: "Trust Nearby", lockAuto: "Lock Top Suspect", unlock: "Unlock Sweep",
+    beepOff: "Sonar: OFF", beepOn: "Sonar: ON", demo: "Demo Mode", demoStop: "Stop Demo",
+    frames: "Frames", advs: "Advs", active: "Active", review: "Review", alert: "Alerts",
+    lockTitle: "Geiger Proximity & Motion-Spike Verifier",
+    waveHint: "Walk closer to the suspect spot; hold still 3s, then wave to check if uplink traffic spikes.",
+    waveChart: "Live Uplink Traffic (KB/s · separates idle IoT from streaming cameras)",
+    radarTitle: "Proximity Radar", disconnected: "Disconnected", connected: "Connected · Live",
+    legAlert: "Alert",
+    privacyNote: "Privacy: Middle MAC octets are masked on-device; nothing is saved to flash. RF cannot detect purely offline SD-card cameras.",
+    devList: "Discovered Devices (Click any card to lock Geiger finder)",
+    emptyHint: "Click Connect ESP32-C5 (USB) in Chrome/Edge, or try Demo Mode.",
+    chkTitle: "60s Offline Lens Physical Checklist",
+    chk1: "Turn off lights and sweep with phone camera for faint IR LED dots.",
+    chk2: "Shine flashlight next to your eyes to catch pinhole lens glint.",
+    chk3: "Touch mirror surface: zero gap between finger and reflection needs inspection.",
+    r: ["Camera OUI","IoT OUI","Hidden SSID","Camera Keyword","High Uplink Stream","Medium Uplink","Near-field","BLE Tracker","Persistent","Motion Spike!"],
+    tier: {alert:"ALERT",review:"REVIEW",background:"BG"},
+    trusted: "Trusted", spike: "Spike detected!",
+    ble: {apple_safe:"Apple Device",airtag_nearby:"Find My Nearby",airtag_sep:"Separated AirTag",tile:"Tile Tracker",smarttag:"SmartTag",google_fmd:"Google FMD",ble:"BLE"}
+  }
+};
+
+let lang = 'zh';
+let port = null, reader = null, writer = null, keepReading = false;
+let latestDevs = [], sweepAngle = 0, lockedDev = null;
+let waveHistory = new Array(50).fill(0);
+let beepOn = false, audioCtx = null, nextBeepAt = 0;
+let demoTimer = null, demoTick = 0;
+
+const $ = id => document.getElementById(id);
+
+function applyLang() {
+  const t = I18N[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.dataset.i18n;
+    if (t[k]) el.textContent = t[k];
+  });
+  $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
+  $('btnConnect').textContent = port ? t.disconnect : t.connect;
+  $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
+  $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
+  $('connTag').textContent = (port || demoTimer) ? t.connected : t.disconnected;
+  renderList(latestDevs);
+}
+
+$('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; applyLang(); };
+
+function decodeReasons(mask) {
+  const labels = I18N[lang].r;
+  const out = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (mask & (1 << i)) out.push(labels[i]);
+  }
+  return out;
+}
+
+function bandBadge(b) {
+  if (b === '5G') return '<span class="badge b-5g">5 GHz</span>';
+  if (b === '2.4G') return '<span class="badge b-24">2.4 GHz</span>';
+  return '<span class="badge b-ble">BLE</span>';
+}
+
+function renderList(devs) {
+  const t = I18N[lang];
+  $('devCount').textContent = devs.length;
+  if (!devs.length) return;
+  $('devList').innerHTML = devs.map(d => {
+    const cls = d.trusted ? 'trusted' : (d.tier === 'alert' ? 'alert' : d.tier === 'review' ? 'review' : '');
+    const tierBadge = d.trusted
+      ? `<span class="badge b-trust">${t.trusted}</span>`
+      : `<span class="badge ${d.tier==='alert'?'b-alert':d.tier==='review'?'b-review':'b-ok'}">${t.tier[d.tier]||d.tier} ${d.risk}</span>`;
+    const bleTag = (d.band === 'BLE' && d.ble && d.ble !== 'none') ? `<span class="chip">${t.ble[d.ble]||d.ble}</span>` : '';
+    const chips = decodeReasons(d.reasons || 0).map(r => `<span class="chip">${r}</span>`).join('');
+    const chTxt = d.band === 'BLE' ? 'BLE' : `CH ${d.ch}`;
+    return `<div class="dev ${cls}" data-id="${d.id}">
+      <div class="dev-top">
+        <div class="dev-title">${bandBadge(d.band)}<span>${d.vendor}</span>${tierBadge}</div>
+        <div class="sub">${d.rssi} dBm · ${d.prox}%</div>
+      </div>
+      <div class="dev-meta">${d.oui} · ${chTxt} · ↑ ${Number(d.up_kbps).toFixed(1)} KB/s · ↓ ${Number(d.dn_kbps).toFixed(1)} KB/s · ${d.cycles}c</div>
+      ${(bleTag || chips) ? `<div class="reasons">${bleTag}${chips}</div>` : ''}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.dev').forEach(el => {
+    el.onclick = () => sendCmd('LOCK ' + el.dataset.id);
+  });
+}
+
+function handleMessage(msg) {
+  if (msg.type === 'cycle') {
+    $('sF24').textContent = msg.f24;
+    $('sF5').textContent = msg.f5;
+    $('sBle').textContent = msg.ble;
+    $('sActive').textContent = msg.active;
+    $('sReview').textContent = msg.review;
+    $('sAlert').textContent = msg.alert;
+    $('statusLine').textContent = `${msg.board || 'esp32c5'} · cycle #${msg.cycle} · dropped ${msg.dropped || 0} · trusted ${msg.trusted || 0}`;
+    const dot = $('hdrDot');
+    dot.className = 'dot ' + (msg.alert > 0 ? 'alert' : msg.review > 0 ? 'review' : 'ok');
+    latestDevs = msg.devs || [];
+    renderList(latestDevs);
+  } else if (msg.type === 'lock' && msg.dev) {
+    lockedDev = msg.dev;
+    $('lockPanel').classList.add('active');
+    $('lockName').innerHTML = `${bandBadge(msg.dev.band)} ${msg.dev.vendor} · ${msg.dev.oui}`;
+    $('proxNum').textContent = msg.dev.prox;
+    $('lockRssi').textContent = `${msg.dev.rssi} dBm · ${msg.dev.band === 'BLE' ? 'BLE' : 'CH ' + msg.dev.ch}`;
+    $('proxBar').style.width = `${msg.dev.prox}%`;
+    const up = Number(msg.dev.up_kbps || 0);
+    waveHistory.push(up);
+    if (waveHistory.length > 50) waveHistory.shift();
+    const sp = Number(msg.dev.spike || 0);
+    const sb = $('spikeBadge');
+    sb.textContent = sp >= 2.8 ? `${sp.toFixed(1)}× ${I18N[lang].spike}` : `${sp.toFixed(1)}× · ↑ ${up.toFixed(1)} KB/s`;
+    sb.className = 'badge ' + (sp >= 2.8 ? 'b-alert' : up >= 20 ? 'b-review' : 'b-ok');
+    drawWave();
+    maybeBeep(msg.dev.prox);
+  } else if (msg.type === 'event') {
+    if (msg.cmd === 'UNLOCK') {
+      lockedDev = null;
+      $('lockPanel').classList.remove('active');
+      waveHistory.fill(0);
+    } else if (msg.cmd === 'LOCK' && msg.ok) {
+      $('lockPanel').classList.add('active');
+    }
+  }
+}
+
+async function sendCmd(cmd) {
+  if (demoTimer) {
+    if (cmd.startsWith('LOCK')) {
+      lockedDev = latestDevs[0] || null;
+      $('lockPanel').classList.add('active');
+    } else if (cmd === 'UNLOCK') {
+      lockedDev = null;
+      $('lockPanel').classList.remove('active');
+    } else if (cmd === 'TRUST') {
+      latestDevs.forEach(d => { if (d.rssi >= -48) { d.trusted = true; d.risk = 0; d.tier = 'background'; } });
+      renderList(latestDevs);
+    }
+    return;
+  }
+  if (!writer) return;
+  const data = new TextEncoder().encode(cmd + '\n');
+  await writer.write(data);
+}
+
+$('btnTrust').onclick = () => sendCmd('TRUST');
+$('btnLockAuto').onclick = () => sendCmd('LOCK AUTO');
+$('btnUnlock').onclick = () => sendCmd('UNLOCK');
+
+async function connectSerial() {
+  if (!('serial' in navigator)) {
+    alert(lang === 'zh' ? '请使用 Chrome 或 Edge 浏览器打开以启用 USB WebSerial。' : 'Please open in Chrome or Edge for WebSerial.');
+    return;
+  }
+  stopDemo();
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    keepReading = true;
+    $('btnTrust').disabled = false;
+    $('btnLockAuto').disabled = false;
+    applyLang();
+
+    const decoder = new TextDecoderStream();
+    const closed = port.readable.pipeTo(decoder.writable);
+    reader = decoder.readable.getReader();
+    let buf = '';
+    while (keepReading) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line.startsWith('{') && line.endsWith('}')) {
+          try { handleMessage(JSON.parse(line)); } catch (_) {}
+        }
+      }
+    }
+    await closed.catch(() => {});
+  } catch (e) {
+    console.error(e);
+    await disconnectSerial();
+  }
+}
+
+async function disconnectSerial() {
+  keepReading = false;
+  try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (_) {}
+  try { if (writer) { writer.releaseLock(); } } catch (_) {}
+  try { if (port) { await port.close(); } } catch (_) {}
+  port = reader = writer = null;
+  lockedDev = null;
+  $('lockPanel').classList.remove('active');
+  $('btnTrust').disabled = true;
+  $('btnLockAuto').disabled = true;
+  applyLang();
+}
+
+$('btnConnect').onclick = () => port ? disconnectSerial() : connectSerial();
+
+// WebAudio Geiger sonar beep
+$('btnBeep').onclick = () => {
+  beepOn = !beepOn;
+  if (beepOn && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (beepOn && audioCtx.state === 'suspended') audioCtx.resume();
+  applyLang();
+};
+
+function maybeBeep(prox) {
+  if (!beepOn || !audioCtx) return;
+  const now = performance.now();
+  if (now < nextBeepAt) return;
+  const interval = Math.max(75, 700 - prox * 6.1);
+  nextBeepAt = now + interval;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 520 + prox * 11;
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.055);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.06);
+}
+
+// Radar Canvas
+const rctx = $('radar').getContext('2d');
+function angleFromId(id) {
+  const n = parseInt(id, 16) || 1;
+  return ((n % 360) * Math.PI) / 180;
+}
+function drawRadar() {
+  const w = 420, h = 420, cx = 210, cy = 210, R = 186;
+  rctx.clearRect(0, 0, w, h);
+  rctx.strokeStyle = 'rgba(54,217,255,0.18)';
+  rctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    rctx.beginPath();
+    rctx.arc(cx, cy, (R * i) / 3, 0, Math.PI * 2);
+    rctx.stroke();
+  }
+  rctx.beginPath(); rctx.moveTo(cx - R, cy); rctx.lineTo(cx + R, cy);
+  rctx.moveTo(cx, cy - R); rctx.lineTo(cx, cy + R); rctx.stroke();
+
+  // Sweep wedge
+  sweepAngle = (sweepAngle + 0.032) % (Math.PI * 2);
+  const grad = rctx.createConicGradient(sweepAngle, cx, cy);
+  grad.addColorStop(0, 'rgba(54,217,255,0.28)');
+  grad.addColorStop(0.14, 'rgba(54,217,255,0.0)');
+  grad.addColorStop(1, 'rgba(54,217,255,0.0)');
+  rctx.fillStyle = grad;
+  rctx.beginPath(); rctx.arc(cx, cy, R, 0, Math.PI * 2); rctx.fill();
+
+  // Blips
+  for (const d of latestDevs) {
+    if (d.trusted) continue;
+    const dist = Math.max(0.12, Math.min(0.95, 1 - d.prox / 105));
+    const a = angleFromId(d.id);
+    const x = cx + Math.cos(a) * R * dist;
+    const y = cy + Math.sin(a) * R * dist;
+    let col = d.band === '5G' ? '#36d9ff' : d.band === '2.4G' ? '#4c8dff' : '#b983ff';
+    if (d.tier === 'alert') col = '#ff4d5a';
+    else if (d.tier === 'review') col = '#ffbe3d';
+    const rad = d.tier === 'alert' ? 7 : d.tier === 'review' ? 6 : 4;
+    rctx.fillStyle = col;
+    rctx.shadowColor = col;
+    rctx.shadowBlur = d.tier === 'alert' ? 14 : 6;
+    rctx.beginPath(); rctx.arc(x, y, rad, 0, Math.PI * 2); rctx.fill();
+    rctx.shadowBlur = 0;
+  }
+  requestAnimationFrame(drawRadar);
+}
+drawRadar();
+
+// Wave Sparkline
+const wctx = $('wave').getContext('2d');
+function drawWave() {
+  const c = $('wave'), w = c.width, h = c.height;
+  wctx.clearRect(0, 0, w, h);
+  const maxV = Math.max(25, ...waveHistory) * 1.15;
+  wctx.strokeStyle = 'rgba(34,52,82,0.7)';
+  wctx.lineWidth = 1;
+  wctx.beginPath(); wctx.moveTo(0, h - 18); wctx.lineTo(w, h - 18); wctx.stroke();
+
+  wctx.beginPath();
+  waveHistory.forEach((v, i) => {
+    const x = (i / (waveHistory.length - 1)) * w;
+    const y = h - 18 - (v / maxV) * (h - 28);
+    if (i === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+  });
+  wctx.strokeStyle = '#36d9ff';
+  wctx.lineWidth = 2.5;
+  wctx.stroke();
+
+  wctx.lineTo(w, h - 18); wctx.lineTo(0, h - 18); wctx.closePath();
+  wctx.fillStyle = 'rgba(54,217,255,0.16)';
+  wctx.fill();
+}
+drawWave();
+
+// Simulation Demo Mode
+function stopDemo() {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+}
+$('btnDemo').onclick = async () => {
+  if (demoTimer) { stopDemo(); lockedDev = null; $('lockPanel').classList.remove('active'); applyLang(); return; }
+  await disconnectSerial();
+  $('btnTrust').disabled = false;
+  $('btnLockAuto').disabled = false;
+  demoTimer = setInterval(() => {
+    demoTick++;
+    const wave = demoTick % 14 > 9;
+    const devs = [
+      {id:"a1b2c3d4",oui:"02:00:00:**:**:10",band:"5G",ch:149,rssi:-46,peak:-44,prox:71,
+       up_kbps:wave?68.4:11.2,dn_kbps:2.1,spike:wave?4.3:1.1,vendor:"Randomized",cat:"unknown",
+       ble:"none",risk:wave?85:65,tier:"alert",reasons:wave?(4|16|64|512):(4|32|64),cycles:demoTick,pkts:420,hidden:true,trusted:false},
+      {id:"e5f60718",oui:"02:00:00:**:**:AA",band:"BLE",ch:0,rssi:-54,peak:-52,prox:56,
+       up_kbps:0,dn_kbps:0,spike:0,vendor:"Apple",cat:"personal",ble:"airtag_sep",
+       risk:demoTick>3?80:45,tier:demoTick>3?"alert":"review",reasons:demoTick>3?(128|256|64):(128|64),cycles:demoTick,pkts:18,hidden:false,trusted:false},
+      {id:"11223344",oui:"50:C7:BF:**:**:88",band:"2.4G",ch:6,rssi:-77,peak:-75,prox:15,
+       up_kbps:0.4,dn_kbps:19.8,spike:0.2,vendor:"TP-Link",cat:"router",ble:"none",
+       risk:0,tier:"background",reasons:0,cycles:demoTick,pkts:90,hidden:false,trusted:false}
+    ];
+    handleMessage({type:"cycle",board:"demo-sim",cycle:demoTick,f24:demoTick*420,f5:demoTick*260,ble:demoTick*45,
+                   active:3,review:demoTick>3?0:1,alert:demoTick>3?2:1,trusted:0,dropped:0,devs});
+    if (lockedDev) {
+      const target = devs.find(x => x.id === lockedDev.id) || devs[0];
+      target.prox = Math.round(52 + Math.sin(demoTick * 0.45) * 34);
+      target.rssi = Math.round(-85 + target.prox * 0.55);
+      handleMessage({type:"lock",dev:target});
+    }
+  }, 500);
+  applyLang();
+};
+applyLang();
+</script>
+</body>
+</html>

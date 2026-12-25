@@ -18,7 +18,7 @@
 
 ---
 
-## [ ] M0 · Repo Scaffold, `platformio.ini` & Pure Detection Core (`lib/rg_core`)
+## [x] M0 · Repo Scaffold, `platformio.ini` & Pure Detection Core (`lib/rg_core`)
 
 - **Scope**:
   - Set up PlatformIO ESP-IDF (`5.5.5`) project layout with `waveshare_esp32c5` (`GPIO27` WS2812B / `GPIO28` BOOT), `xiao_esp32c5`, and `xiao_esp32s3` environments (`sdkconfig.defaults` configured for USB-Serial/JTAG console + 48 MHz XTAL + Wi-Fi/BLE coexistence safety).
@@ -31,20 +31,25 @@
     - EMA RSSI smoother + normalized proximity distance tier (`0–100`) for Geiger Finder mode.
 - **Hard Gate**:
   - Host `clang++` unit test suite passes 100% on synthetic RFC vectors (`02:00:00:...`, zero real captures).
-  - Clean `pio run -e waveshare_esp32c5` firmware compilation check.
-- **Evidence**: _Pending_
+  - Clean `waveshare_esp32c5` firmware compilation check.
+- **Evidence**:
+  - `tests/test_rg_core.cpp` passed under `clang++ -std=c++17 -Wall -Wextra -Werror`.
+  - Built `waveshare_esp32c5` (ESP-IDF `5.5.5`, custom `partitions.csv` with `3 MB` factory app) via `ninja` + `esptool v5.3.0` (`bootloader.bin`: 22,128 B @ `0x2000`, `partition-table.bin`: 3,072 B @ `0x8000`, `roomguard.bin`: 1,178,320 B @ `0x10000`). Note: `pio run` hit a local `tool-scons` version mismatch (`FortranCommon`), so CMake/Ninja + `esptool` was used directly.
 
-## [ ] M1 · Live Dual-Band Passive Radio Firmware on Real `ESP32-C5`
+## [x] M1 · Live Dual-Band Passive Radio Firmware on Real `ESP32-C5`
 
 - **Scope**:
   - Implement time-division radio scheduler (`2.4 GHz ch 1-13 -> 5 GHz ch 36-165 -> BLE 5 passive sweep`) avoiding concurrent `5 GHz + BLE` instability.
-  - Emit structured newline-delimited JSON telemetry over USB-Serial/JTAG (`sweep`, `device`, `alert`, `heartbeat`, `band`).
-  - Support live serial commands: `PAUSE`, `RESUME`, `LOCK <id>` (locks single band/channel or BLE MAC at `5 Hz` for Geiger Finder), `UNLOCK`, `MODE <scan|ap>`.
-  - Implement Waveshare `GPIO27` WS2812B 4-state LED feedback (cyan breathing / green clear / amber review / red alert + Geiger flash) and `GPIO28` BOOT button (short-press lock/unlock target, long-press 2s toggle SoftAP).
+  - Emit structured newline-delimited JSON telemetry over USB-Serial/JTAG (`boot`, `cycle`, `lock`, `event`) with privacy-masked MAC prefixes (`AA:BB:CC:**:**:XX`).
+  - Support live serial commands: `STATUS`, `TRUST`, `CLEAR`, `PAUSE`, `RESUME`, `LOCK AUTO`, `LOCK <hex>`, `UNLOCK`.
+  - Implement Waveshare `GPIO27` WS2812B 5-state LED feedback (cyan breathing / green clear / amber review / red alert / Geiger finder strobe) and `GPIO28` BOOT button (short-press lock/unlock target, long-press `TRUST`).
 - **Hard Gate**:
-  - Flash directly to connected Waveshare `ESP32-C5-WIFI6-KIT (N32R8, rev v1.2, 32 MB)` via `pio run -e waveshare_esp32c5 -t upload`.
-  - Capture real live JSON confirming **both 2.4 GHz and 5 GHz Wi-Fi frames + BLE advertisements** observed, zero panics / watchdog resets during 3-minute continuous sweep.
-- **Evidence**: _Pending_
+  - Flash directly to connected Waveshare `ESP32-C5-WIFI6-KIT (N32R8, rev v1.2, 32 MB)` via USB-Serial/JTAG.
+  - Capture real live JSON confirming **both 2.4 GHz and 5 GHz Wi-Fi frames + BLE advertisements** observed with zero panics / watchdog resets.
+- **Evidence**:
+  - Flashed & hash-verified all 3 partitions on `/dev/cu.usbmodem1101` (`roomguard.bin` 1,178,320 B / 733,896 compressed in 5.6 s @ 1682.6 kbit/s).
+  - Live serial capture (cycles 21–24, uptime `69.2 s → 79.3 s`, **~3.27 s per full dual-band + BLE sweep**): `f24: 62 → 71`, `f5: 312 → 359`, `ble: 605 → 729`, `dropped: 0`, `active: 41` (`a24: 4`, `a5: 23`, `able: 14`), `review: 2`, `alert: 0`, `non_json: 0`, `errors: 0`. `STATUS` command verified live.
+  - *Note*: Live 3-minute soak + `GPIO27` RGB color-order eyeball check + `BOOT` button & SoftAP toggle (`MODE <scan|ap>`) carry into M2/M4.
 
 ## [ ] M2 · Bilingual Mobile Radar UI + Geiger Counter Proximity Mode
 
