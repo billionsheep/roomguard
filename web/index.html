@@ -3,266 +3,814 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RoomGuard · 双频隐私雷达控制台 (ESP32-C5)</title>
+<title>RoomGuard · 房间无线安全仪表盘</title>
 <style>
 :root{
-  --bg:#060b14;--panel:#0e1726;--panel2:#132035;--line:#223452;
-  --ink:#eef5ff;--muted:#89a1c4;--cyan:#36d9ff;--green:#2ce69b;
-  --amber:#ffbe3d;--red:#ff4d5a;--blue:#4c8dff;
+  --bg:#0B1017;
+  --surface:#121A24;
+  --surface-2:#182230;
+  --surface-3:#0E151E;
+  --border:#243244;
+  --border-hi:#334761;
+  --safe:#1FD08E;
+  --safe-soft:rgba(31,208,142,.13);
+  --review:#F5A524;
+  --review-soft:rgba(245,165,36,.13);
+  --alert:#F04452;
+  --alert-soft:rgba(240,68,82,.14);
+  --scan:#38BDF8;
+  --scan-soft:rgba(56,189,248,.13);
+  --ink:#F1F5F9;
+  --muted:#94A3B8;
+  --subtle:#64748B;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(circle at 20% 0%,#0f223d 0%,var(--bg) 52%);color:var(--ink);
-  font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;min-height:100vh}
-.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 48px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:18px}
-.brand{display:flex;align-items:center;gap:12px}
-.dot{width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
-.dot.alert{background:var(--red);box-shadow:0 0 16px var(--red);animation:pulse .6s infinite alternate}
-.dot.review{background:var(--amber);box-shadow:0 0 14px var(--amber)}
-.dot.ok{background:var(--green);box-shadow:0 0 14px var(--green)}
-@keyframes pulse{from{opacity:.45;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
-h1{margin:0;font-size:21px;letter-spacing:-.3px}
-.sub{color:var(--muted);font-size:12px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;
-  padding:8px 14px;font:600 13px inherit;cursor:pointer;transition:transform .1s,border-color .15s,background .15s}
-button:hover{border-color:var(--cyan);background:#182b47}
-button:active{transform:translateY(1px)}
-button.primary{background:linear-gradient(135deg,#1d63ff,#0ea5e9);border-color:transparent;color:#fff}
-button.primary:hover{filter:brightness(1.08)}
-button.danger{background:#471821;border-color:var(--red);color:#ffd5d9}
-button.ghost{background:transparent}
-button:disabled{opacity:.45;cursor:not-allowed}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:16px}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.stat .k{font-size:12px;color:var(--muted)}
-.stat .v{font:700 22px/1.25 "SF Mono",Menlo,monospace;margin-top:2px}
-.v.c5{color:var(--cyan)}.v.ok{color:var(--green)}.v.warn{color:var(--amber)}.v.bad{color:var(--red)}
-.main{display:grid;grid-template-columns:minmax(310px,430px) 1fr;gap:16px;align-items:start}
-@media(max-width:900px){.main{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
-.card h2{margin:0 0 10px;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-#radarBox{position:relative;width:100%;aspect-ratio:1/1;max-width:400px;margin:0 auto}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);min-height:100vh}
+body{
+  background:
+    radial-gradient(900px 420px at 14% -8%,rgba(56,189,248,.08),transparent 60%),
+    radial-gradient(700px 360px at 90% -10%,rgba(31,208,142,.06),transparent 62%),
+    var(--bg);
+}
+button{
+  font:600 13.5px/1.2 var(--sans);
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  color:var(--ink);
+  border-radius:10px;
+  padding:9px 15px;
+  cursor:pointer;
+  transition:background .15s,border-color .15s,transform .08s,filter .15s;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  white-space:nowrap;
+}
+button:hover:not(:disabled){border-color:var(--border-hi);background:#1E2B3D}
+button:active:not(:disabled){transform:translateY(1px)}
+button:focus-visible{outline:2px solid var(--scan);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:linear-gradient(135deg,#0284C7,#2563EB);border-color:transparent;color:#fff}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+button.safe-btn{background:var(--safe-soft);border-color:rgba(31,208,142,.45);color:#7BF0C3}
+button.safe-btn:hover:not(:disabled){background:rgba(31,208,142,.22)}
+button.warn-btn{background:var(--review-soft);border-color:rgba(245,165,36,.5);color:#FFD17A}
+button.warn-btn:hover:not(:disabled){background:rgba(245,165,36,.22)}
+button.danger-btn{background:#521821;border-color:rgba(240,68,82,.75);color:#FFD6DA}
+button.danger-btn:hover:not(:disabled){background:#681E2A}
+button.ghost{background:transparent;border-color:var(--border);color:var(--muted)}
+button.ghost:hover:not(:disabled){color:var(--ink);background:var(--surface-2)}
+button.small{padding:6px 11px;font-size:12.5px;border-radius:8px}
+
+.wrap{max-width:1200px;margin:0 auto;padding:18px 20px 56px}
+
+/* Header */
+header{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:18px;
+}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-mark{
+  width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(135deg,#132234,#0C1520);border:1px solid var(--border-hi);
+}
+.brand-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.brand-title h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.2px}
+.conn-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
+  font-size:11.5px;font-weight:600;border:1px solid var(--border);background:var(--surface);color:var(--muted);
+}
+.conn-pill .pdot{width:7px;height:7px;border-radius:50%;background:var(--subtle)}
+.conn-pill.live{color:#8CE8FF;border-color:rgba(56,189,248,.4);background:var(--scan-soft)}
+.conn-pill.live .pdot{background:var(--scan);box-shadow:0 0 8px var(--scan)}
+.conn-pill.demo{color:#FFD17A;border-color:rgba(245,165,36,.45);background:var(--review-soft)}
+.conn-pill.demo .pdot{background:var(--review)}
+.sub{color:var(--muted);font-size:12.5px}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Demo Scenario Strip */
+.demo-strip{
+  display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:rgba(245,165,36,.08);border:1px solid rgba(245,165,36,.35);
+  border-radius:12px;padding:9px 14px;margin-bottom:14px;font-size:12.5px;color:#FFE2A8;
+}
+.demo-strip.show{display:flex}
+.demo-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.demo-tab{
+  padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;
+  border:1px solid rgba(255,255,255,.12);background:var(--surface);color:var(--muted);
+}
+.demo-tab.active{color:var(--ink);border-color:var(--border-hi);background:var(--surface-2)}
+.demo-tab.active.s-safe{border-color:var(--safe);color:#8AF4C9;background:var(--safe-soft)}
+.demo-tab.active.s-review{border-color:var(--review);color:#FFD88B;background:var(--review-soft)}
+.demo-tab.active.s-alert{border-color:var(--alert);color:#FFB3BA;background:var(--alert-soft)}
+
+/* Toast */
+.toast{
+  display:none;margin-bottom:14px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;
+  border:1px solid rgba(31,208,142,.4);background:var(--safe-soft);color:#9FF7D3;
+}
+.toast.show{display:block}
+.toast.info{border-color:rgba(56,189,248,.4);background:var(--scan-soft);color:#B3E9FF}
+.toast.warn{border-color:rgba(245,165,36,.45);background:var(--review-soft);color:#FFE0A3}
+
+/* Hero Verdict Dashboard */
+.hero{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:22px 24px 18px;
+  margin-bottom:18px;
+  transition:border-color .35s,box-shadow .35s,background .35s;
+}
+.hero[data-state="safe"]{border-color:rgba(31,208,142,.42);box-shadow:0 0 0 1px rgba(31,208,142,.08),0 20px 55px -28px rgba(31,208,142,.38)}
+.hero[data-state="scan"]{border-color:rgba(56,189,248,.42);box-shadow:0 0 0 1px rgba(56,189,248,.08),0 20px 55px -28px rgba(56,189,248,.34)}
+.hero[data-state="review"]{border-color:rgba(245,165,36,.5);box-shadow:0 0 0 1px rgba(245,165,36,.1),0 20px 55px -28px rgba(245,165,36,.38)}
+.hero[data-state="alert"]{border-color:rgba(240,68,82,.65);box-shadow:0 0 0 1px rgba(240,68,82,.14),0 22px 60px -24px rgba(240,68,82,.5)}
+
+.hero-top{
+  display:grid;
+  grid-template-columns:250px 1fr;
+  gap:24px;
+  align-items:center;
+}
+@media(max-width:780px){
+  .hero{padding:18px 16px 14px}
+  .hero-top{grid-template-columns:1fr;justify-items:center;text-align:center;gap:14px}
+  .hero-actions{justify-content:center}
+  .hero-eyebrow{justify-content:center}
+}
+.gauge-wrap{position:relative;width:244px;height:208px;display:grid;place-items:center}
+.gauge-wrap svg{width:100%;height:100%;overflow:visible}
+#gaugeFill{transition:stroke-dashoffset .55s cubic-bezier(.22,1,.36,1),stroke .35s}
+#gaugeDot{transition:cx .55s cubic-bezier(.22,1,.36,1),cy .55s cubic-bezier(.22,1,.36,1),fill .35s}
+.gauge-center{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding-top:16px;pointer-events:none;
+}
+.gauge-label{font-size:26px;font-weight:800;letter-spacing:-.4px;line-height:1.1}
+.gauge-sub{font:600 12px/1.3 var(--mono);color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.gauge-zones{
+  position:absolute;bottom:2px;left:0;right:0;display:flex;justify-content:space-between;
+  padding:0 16px;font-size:11px;color:var(--subtle);font-weight:600;
+}
+
+.hero-copy{min-width:0}
+.hero-eyebrow{
+  display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;
+  color:var(--muted);letter-spacing:.2px;margin-bottom:8px;
+}
+.hero-eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--subtle)}
+.hero[data-state="safe"] .hero-eyebrow{color:#7BF0C3}
+.hero[data-state="safe"] .hero-eyebrow .dot{background:var(--safe);box-shadow:0 0 10px var(--safe)}
+.hero[data-state="scan"] .hero-eyebrow{color:#8CE8FF}
+.hero[data-state="scan"] .hero-eyebrow .dot{background:var(--scan);box-shadow:0 0 10px var(--scan);animation:blink 1s infinite alternate}
+.hero[data-state="review"] .hero-eyebrow{color:#FFD17A}
+.hero[data-state="review"] .hero-eyebrow .dot{background:var(--review);box-shadow:0 0 10px var(--review)}
+.hero[data-state="alert"] .hero-eyebrow{color:#FFA6AE}
+.hero[data-state="alert"] .hero-eyebrow .dot{background:var(--alert);box-shadow:0 0 12px var(--alert);animation:blink .55s infinite alternate}
+@keyframes blink{from{opacity:.45;transform:scale(.9)}to{opacity:1;transform:scale(1.18)}}
+
+.hero-title{margin:0;font-size:30px;font-weight:800;line-height:1.22;letter-spacing:-.5px}
+@media(max-width:600px){.hero-title{font-size:24px}}
+.hero-desc{margin:10px 0 0;font-size:15px;color:#C3D0E2;max-width:640px;line-height:1.6}
+
+.cal-bar{display:none;margin-top:14px;max-width:440px}
+.cal-bar.show{display:block}
+.cal-track{height:8px;background:var(--surface-3);border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.cal-fill{height:100%;width:0%;background:linear-gradient(90deg,#0EA5E9,#38BDF8);transition:width .4s ease}
+.cal-note{font-size:12px;color:var(--muted);margin-top:5px}
+
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+
+/* 3 Subsystem Status Pills */
+.subsystems{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  margin-top:20px;padding-top:16px;border-top:1px solid var(--border);
+}
+@media(max-width:780px){.subsystems{grid-template-columns:1fr}}
+.sub-pill{
+  display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:12px;
+  background:var(--surface-3);border:1px solid var(--border);
+}
+.sub-pill.s-safe{border-color:rgba(31,208,142,.28)}
+.sub-pill.s-review{border-color:rgba(245,165,36,.42);background:rgba(245,165,36,.06)}
+.sub-pill.s-alert{border-color:rgba(240,68,82,.55);background:rgba(240,68,82,.08)}
+.sub-ic{
+  width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;
+  font-size:14px;font-weight:800;background:var(--surface-2);color:var(--muted);
+}
+.sub-pill.s-safe .sub-ic{background:var(--safe-soft);color:var(--safe)}
+.sub-pill.s-review .sub-ic{background:var(--review-soft);color:var(--review)}
+.sub-pill.s-alert .sub-ic{background:var(--alert-soft);color:var(--alert)}
+.sub-pill.s-scan .sub-ic{background:var(--scan-soft);color:var(--scan)}
+.sub-name{font-size:13px;font-weight:700;color:var(--ink)}
+.sub-status{font-size:12px;color:var(--muted);margin-top:1px}
+
+/* Guided Geiger Finder & Wave Test Panel */
+.lock-panel{
+  display:none;background:linear-gradient(180deg,#152132,#101722);
+  border:1.5px solid var(--scan);border-radius:20px;padding:20px 22px;margin-bottom:18px;
+  box-shadow:0 18px 50px -26px rgba(56,189,248,.45);
+}
+.lock-panel.active{display:block}
+.lock-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.lock-title{margin:3px 0 0;font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lock-controls{display:flex;gap:8px;flex-wrap:wrap}
+
+.prox-grid{display:grid;grid-template-columns:150px 1fr;gap:18px;align-items:center;margin:18px 0}
+@media(max-width:600px){.prox-grid{grid-template-columns:1fr;gap:10px}}
+.prox-box{
+  background:var(--surface-3);border:1px solid var(--border);border-radius:14px;
+  padding:12px 14px;text-align:center;
+}
+.prox-num{font:800 44px/1 var(--mono);color:var(--scan);font-variant-numeric:tabular-nums}
+.prox-dbm{font:600 12px/1.3 var(--mono);color:var(--muted);margin-top:5px}
+.meter-track{height:24px;background:#080D14;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.meter-fill{
+  height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,var(--safe) 0%,var(--review) 58%,var(--alert) 100%);
+  transition:width .14s ease-out;
+}
+.dist-guide{margin-top:10px;font-size:15px;font-weight:700;color:var(--ink)}
+
+.wave-card{
+  background:var(--surface-3);border:1px solid var(--border);border-radius:14px;padding:14px 16px;
+}
+.wave-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.wave-guide{
+  margin:8px 0 10px;padding:10px 12px;border-radius:10px;font-size:13.5px;font-weight:600;
+  background:var(--surface);border:1px solid var(--border);color:#D6E2F0;display:none;
+}
+.wave-guide.show{display:block}
+.wave-guide.step1{border-color:rgba(56,189,248,.5);background:var(--scan-soft);color:#B8ECFF}
+.wave-guide.step2{border-color:rgba(245,165,36,.6);background:var(--review-soft);color:#FFE2A4}
+.wave-guide.res-warn{border-color:rgba(240,68,82,.65);background:var(--alert-soft);color:#FFC4CA}
+.wave-guide.res-ok{border-color:rgba(31,208,142,.5);background:var(--safe-soft);color:#A8F7D6}
+canvas#wave{width:100%;height:110px;display:block}
+.ble-note{
+  display:none;background:var(--surface-3);border:1px solid rgba(192,132,252,.35);
+  border-radius:12px;padding:12px 14px;font-size:13.5px;color:#E2D0FF;
+}
+.ble-note.show{display:block}
+
+/* Main Grid */
+.main{display:grid;grid-template-columns:minmax(300px,390px) 1fr;gap:16px;align-items:start}
+@media(max-width:920px){.main{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px}
+.card h2{margin:0 0 12px;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#radarBox{position:relative;width:100%;max-width:360px;aspect-ratio:1/1;margin:0 auto}
 canvas#radar{width:100%;height:100%;display:block}
 .legend{display:flex;justify-content:center;gap:14px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
-.status-line{margin-top:10px;font:12px "SF Mono",Menlo,monospace;color:var(--muted);text-align:center}
-.lock-panel{display:none;background:linear-gradient(180deg,#181f38,#0e1726);border:1px solid var(--cyan);border-radius:16px;padding:16px;margin-bottom:16px}
-.lock-panel.active{display:block}
-.lock-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.prox-wrap{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:center;margin:14px 0}
-.prox-num{font:800 44px/1 "SF Mono",Menlo,monospace;color:var(--cyan)}
-.bar-bg{height:22px;background:#0a111f;border-radius:999px;border:1px solid var(--line);overflow:hidden}
-.bar-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transition:width .12s}
-.spike-box{margin-top:12px;background:#09101c;border:1px solid var(--line);border-radius:12px;padding:12px}
-.spike-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px;gap:8px;flex-wrap:wrap}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;font:700 11px "SF Mono",Menlo,monospace;border:1px solid transparent}
-.b-5g{background:#0b2f45;color:var(--cyan);border-color:#1f6a8c}
-.b-24{background:#182840;color:#9fc2ff;border-color:#2c4d7a}
-.b-ble{background:#2d1f47;color:#c7a6ff;border-color:#573b8a}
-.b-alert{background:#47161e;color:#ff9ba3;border-color:var(--red)}
-.b-review{background:#423012;color:#ffd275;border-color:var(--amber)}
-.b-ok{background:#11362b;color:#7df0c0;border-color:#1f6e54}
-.b-trust{background:#182233;color:#8fa5c4;border-color:#30415c}
-canvas#wave{width:100%;height:110px;display:block}
-.list{display:flex;flex-direction:column;gap:10px;max-height:540px;overflow:auto;padding-right:2px}
-.dev{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;transition:border-color .15s}
-.dev:hover{border-color:var(--cyan)}
-.dev.alert{border-color:rgba(255,77,90,.7);background:linear-gradient(90deg,rgba(255,77,90,.12),var(--panel2))}
-.dev.review{border-color:rgba(255,190,61,.55)}
-.dev.trusted{opacity:.48}
-.dev-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.dev-title{font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dev-meta{font:12px "SF Mono",Menlo,monospace;color:var(--muted);margin-top:4px}
-.reasons{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
-.chip{font-size:11px;background:#0a1220;border:1px solid var(--line);color:#c7d9f2;padding:2px 8px;border-radius:999px}
-.checklist{margin-top:16px}
-.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;color:#cbd9ef;font-size:13px}
-.chk:last-child{border-bottom:0}
-.chk input{margin-top:3px;accent-color:var(--green)}
-.note{margin-top:12px;padding:10px 12px;border-radius:10px;background:#0a1322;border:1px solid var(--line);color:var(--muted);font-size:12px}
-.empty{padding:28px 12px;text-align:center;color:var(--muted)}
+.privacy-note{
+  margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--surface-3);
+  border:1px solid var(--border);font-size:12px;color:var(--muted);line-height:1.5;
+}
+
+/* Badges */
+.badge{
+  display:inline-flex;align-items:center;gap:4px;padding:2.5px 8.5px;border-radius:999px;
+  font-size:11.5px;font-weight:700;border:1px solid transparent;white-space:nowrap;
+}
+.b-safe{background:var(--safe-soft);color:#7BF0C3;border-color:rgba(31,208,142,.38)}
+.b-review{background:var(--review-soft);color:#FFD17A;border-color:rgba(245,165,36,.45)}
+.b-alert{background:var(--alert-soft);color:#FFABB3;border-color:rgba(240,68,82,.55)}
+.b-scan{background:var(--scan-soft);color:#8CE8FF;border-color:rgba(56,189,248,.4)}
+.b-5g{background:rgba(56,189,248,.14);color:#7EE2FF;border-color:rgba(56,189,248,.38);font-family:var(--mono)}
+.b-24{background:rgba(99,138,214,.14);color:#AFC8FF;border-color:rgba(99,138,214,.35);font-family:var(--mono)}
+.b-ble{background:rgba(192,132,252,.14);color:#D9B8FF;border-color:rgba(192,132,252,.38);font-family:var(--mono)}
+.b-dist{background:var(--surface);color:#D6E2F0;border-color:var(--border)}
+
+/* Suspect Cards */
+.stack{display:flex;flex-direction:column;gap:14px}
+.dev-list{display:flex;flex-direction:column;gap:11px}
+.dev-card{
+  background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 15px;
+  transition:border-color .15s,background .15s;
+}
+.dev-card.tier-review{border-color:rgba(245,165,36,.5);background:linear-gradient(90deg,rgba(245,165,36,.07),var(--surface-2) 55%)}
+.dev-card.tier-alert{border-color:rgba(240,68,82,.65);background:linear-gradient(90deg,rgba(240,68,82,.11),var(--surface-2) 55%)}
+.dev-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.dev-title{font-size:15.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dev-why{margin:7px 0 10px;font-size:13.5px;color:#CBD7E6;line-height:1.55}
+.dev-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dev-tech{font:11.5px/1.3 var(--mono);color:var(--subtle);font-variant-numeric:tabular-nums}
+
+.calm-empty{
+  display:flex;align-items:flex-start;gap:13px;padding:18px 16px;border-radius:14px;
+  background:var(--safe-soft);border:1px solid rgba(31,208,142,.28);
+}
+.calm-empty.idle{background:var(--surface-3);border-color:var(--border)}
+.calm-ic{
+  width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:rgba(31,208,142,.2);color:var(--safe);font-size:17px;font-weight:900;
+}
+.calm-empty.idle .calm-ic{background:var(--surface-2);color:var(--scan)}
+.calm-title{font-size:15px;font-weight:800;color:var(--ink)}
+.calm-desc{font-size:13px;color:#BED4CC;margin-top:3px}
+.calm-empty.idle .calm-desc{color:var(--muted)}
+
+/* Collapsible Sections */
+details.panel-fold{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;
+}
+details.panel-fold > summary{
+  list-style:none;cursor:pointer;padding:14px 18px;font-size:14px;font-weight:700;color:#D6E2F0;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+details.panel-fold > summary::-webkit-details-marker{display:none}
+details.panel-fold > summary:hover{background:var(--surface-2)}
+details.panel-fold > summary::after{content:"展开 ▾";font-size:12px;color:var(--muted);font-weight:600}
+details.panel-fold[open] > summary::after{content:"收起 ▴"}
+.fold-body{padding:0 18px 16px;border-top:1px solid var(--border)}
+.bg-note{font-size:12.5px;color:var(--muted);margin:12px 0 10px}
+.bg-row{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:9px 11px;border-radius:10px;background:var(--surface-3);border:1px solid var(--border);
+  margin-bottom:7px;cursor:pointer;font-size:12.5px;
+}
+.bg-row:last-child{margin-bottom:0}
+.bg-row:hover{border-color:var(--border-hi)}
+.bg-row.trusted{opacity:.62}
+
+/* Checklist */
+.chk-list{display:flex;flex-direction:column;gap:4px}
+.chk{
+  display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;
+  cursor:pointer;color:#D1DCEB;font-size:13.5px;transition:background .15s;
+}
+.chk:hover{background:var(--surface-2)}
+.chk input{margin-top:3px;width:16px;height:16px;accent-color:var(--safe);flex:none}
+.chk-done{
+  display:none;margin-top:10px;padding:9px 12px;border-radius:10px;
+  background:var(--safe-soft);border:1px solid rgba(31,208,142,.35);color:#98F6CF;font-size:13px;font-weight:700;
+}
+.chk-done.show{display:block}
+
+/* Pro RF Drawer */
+.pro-drawer{margin-top:18px}
+.pro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px}
+.pro-cell{
+  background:var(--surface-3);border:1px solid var(--border);border-radius:10px;padding:10px 12px;
+}
+.pro-cell .k{font-size:11.5px;color:var(--muted)}
+.pro-cell .v{font:700 18px/1.3 var(--mono);margin-top:2px;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <div class="dot" id="hdrDot"></div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2.5L4.5 5.6V11.2C4.5 16 7.7 20.1 12 21.5C16.3 20.1 19.5 16 19.5 11.2V5.6L12 2.5Z" stroke="#38BDF8" stroke-width="1.8" stroke-linejoin="round"/>
+          <circle cx="12" cy="11.5" r="3" fill="#1FD08E"/>
+          <path d="M8.2 8.2A5.3 5.3 0 0 1 15.8 8.2" stroke="#1FD08E" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
       <div>
-        <h1>RoomGuard <span style="font-size:13px;color:var(--cyan);font-weight:600">2.4G + 5G + BLE</span></h1>
-        <div class="sub" data-i18n="subtitle">100% 被动合法监听 · 微雪 ESP32-C5 双频隐私雷达控制台</div>
+        <div class="brand-title">
+          <h1>RoomGuard</h1>
+          <span class="conn-pill" id="connPill"><span class="pdot"></span><span id="connTxt">未连接</span></span>
+        </div>
+        <div class="sub" id="hdrSub">双频无线隐私体检仪 · 2.4G + 5G + 蓝牙防跟踪（100% 被动监听）</div>
       </div>
     </div>
-    <div class="actions">
-      <button class="primary" id="btnConnect" data-i18n="connect">连接 ESP32-C5 (USB)</button>
-      <button id="btnTrust" disabled data-i18n="trust">排除随身设备</button>
-      <button id="btnLockAuto" disabled data-i18n="lockAuto">锁定最强可疑</button>
-      <button id="btnBeep" data-i18n="beepOff">声呐音: 关</button>
-      <button class="ghost" id="btnDemo" data-i18n="demo">演示模式</button>
+    <div class="hdr-actions">
+      <button class="primary" id="btnConnect">连接检测板 (USB)</button>
+      <button class="ghost" id="btnDemo">演示体验</button>
+      <button class="ghost" id="btnBeep">声呐音: 关</button>
       <button class="ghost" id="btnLang">EN</button>
     </div>
   </header>
 
-  <section class="stats">
-    <div class="stat"><div class="k">2.4 GHz <span data-i18n="frames">帧</span></div><div class="v" id="sF24">0</div></div>
-    <div class="stat"><div class="k">5 GHz <span data-i18n="frames">帧</span></div><div class="v c5" id="sF5">0</div></div>
-    <div class="stat"><div class="k">BLE <span data-i18n="advs">广播</span></div><div class="v" id="sBle">0</div></div>
-    <div class="stat"><div class="k" data-i18n="active">活跃终端</div><div class="v ok" id="sActive">0</div></div>
-    <div class="stat"><div class="k" data-i18n="review">待复核</div><div class="v warn" id="sReview">0</div></div>
-    <div class="stat"><div class="k" data-i18n="alert">高危警报</div><div class="v bad" id="sAlert">0</div></div>
-  </section>
+  <div class="demo-strip" id="demoStrip">
+    <span id="demoHint">当前为模拟演示数据，可一键切换三种房间状态体验：</span>
+    <div class="demo-tabs">
+      <button class="demo-tab s-safe" data-sc="safe" id="tabSafe">安全房间</button>
+      <button class="demo-tab s-review" data-sc="review" id="tabReview">2个待复核</button>
+      <button class="demo-tab s-alert" data-sc="alert" id="tabAlert">高危偷拍+追踪器</button>
+    </div>
+  </div>
 
-  <section class="lock-panel" id="lockPanel">
-    <div class="lock-top">
-      <div>
-        <div class="sub" data-i18n="lockTitle">声光盖革寻物 & 挥手流量跳变验真</div>
-        <h2 style="margin:2px 0 0" id="lockName">—</h2>
-      </div>
-      <div class="actions">
-        <button class="danger" id="btnUnlock" data-i18n="unlock">解锁回双频巡航</button>
-      </div>
-    </div>
-    <div class="prox-wrap">
-      <div>
-        <div class="prox-num" id="proxNum">0</div>
-        <div class="sub" id="lockRssi">— dBm</div>
-      </div>
-      <div>
-        <div class="bar-bg"><div class="bar-fill" id="proxBar"></div></div>
-        <div class="sub" style="margin-top:6px" id="lockHint" data-i18n="waveHint">拿起小板走近可疑位置；静止 3 秒后对着目标大幅挥手，观察下方上行流量是否同步暴涨。</div>
-      </div>
-    </div>
-    <div class="spike-box">
-      <div class="spike-head">
-        <span data-i18n="waveChart">实时上行流量 (KB/s · 区分待机灯泡与动态推流摄像头)</span>
-        <span id="spikeBadge" class="badge b-ok">1.0×</span>
-      </div>
-      <canvas id="wave" width="760" height="110"></canvas>
-    </div>
-  </section>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <div class="main">
-    <div class="card">
-      <h2>
-        <span data-i18n="radarTitle">同心圆距离雷达</span>
-        <span class="sub" id="connTag" data-i18n="disconnected">未连接</span>
-      </h2>
-      <div id="radarBox"><canvas id="radar" width="420" height="420"></canvas></div>
-      <div class="legend">
-        <span><i style="background:var(--cyan)"></i>5 GHz</span>
-        <span><i style="background:var(--blue)"></i>2.4 GHz</span>
-        <span><i style="background:#b983ff"></i>BLE</span>
-        <span><i style="background:var(--red)"></i><span data-i18n="legAlert">高危</span></span>
-      </div>
-      <div class="status-line" id="statusLine">cycle #0 · passive listen-only</div>
-      <div class="note" data-i18n="privacyNote">隐私保护：板卡默认遮蔽邻近设备中间 MAC 且不落盘保存任何 SSID / MAC；无线电无法发现纯离线插 SD 卡录像设备。</div>
-    </div>
-
-    <div>
-      <div class="card">
-        <h2>
-          <span data-i18n="devList">实时发现设备（点击任意项进入盖革定位）</span>
-          <span class="sub" id="devCount">0</span>
-        </h2>
-        <div class="list" id="devList">
-          <div class="empty" data-i18n="emptyHint">点击右上角「连接 ESP32-C5 (USB)」（需 Chrome / Edge），或点「演示模式」先看效果。</div>
+  <!-- HERO: Room Security Verdict Dashboard -->
+  <section class="hero" id="heroCard" data-state="idle">
+    <div class="hero-top">
+      <div class="gauge-wrap" aria-label="房间安全风险仪表盘">
+        <svg viewBox="0 0 260 220" role="img" aria-hidden="true">
+          <!-- Outer zone arcs (240° sweep from 150° to 390°) -->
+          <path d="M 35.6 182.5 A 109 109 0 0 1 62.9 42.1" fill="none" stroke="rgba(31,208,142,0.34)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M 69.0 37.6 A 109 109 0 0 1 191.0 37.6" fill="none" stroke="rgba(245,165,36,0.34)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M 197.1 42.1 A 109 109 0 0 1 224.4 182.5" fill="none" stroke="rgba(240,68,82,0.40)" stroke-width="4" stroke-linecap="round"/>
+          <!-- Main background track -->
+          <path d="M 46.86 176 A 96 96 0 1 1 213.14 176" fill="none" stroke="#1B2636" stroke-width="18" stroke-linecap="round"/>
+          <!-- Dynamic value arc -->
+          <path id="gaugeFill" d="M 46.86 176 A 96 96 0 1 1 213.14 176" fill="none" stroke="#334761" stroke-width="18" stroke-linecap="round"
+                stroke-dasharray="402.12" stroke-dashoffset="402.12"/>
+          <!-- Indicator dot -->
+          <circle id="gaugeDot" cx="46.86" cy="176" r="7" fill="#64748B" stroke="#0B1017" stroke-width="3"/>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-label" id="gaugeLabel">待连接</div>
+          <div class="gauge-sub" id="gaugeSub">等待检测板</div>
+        </div>
+        <div class="gauge-zones">
+          <span id="gzSafe">安全</span>
+          <span id="gzMid">待复核</span>
+          <span id="gzAlert">高危</span>
         </div>
       </div>
 
-      <div class="card checklist">
-        <h2 data-i18n="chkTitle">60 秒离线镜头物理排查清单（无线电补盲）</h2>
-        <label class="chk"><input type="checkbox"><span data-i18n="chk1">关灯后用手机相机慢扫暗处，检查插座/烟感/时钟是否有微弱红外红点。</span></label>
-        <label class="chk"><input type="checkbox"><span data-i18n="chk2">打开手机手电筒贴近眼睛侧照出风口、路由器孔位，寻找针孔镀膜反光。</span></label>
-        <label class="chk"><input type="checkbox"><span data-i18n="chk3">手指抵住镜面：指尖与倒影间无任何间隙需警惕双面镜。</span></label>
+      <div class="hero-copy">
+        <div class="hero-eyebrow"><span class="dot"></span><span id="heroEyebrow">准备就绪</span></div>
+        <h2 class="hero-title" id="heroTitle">插上检测板，10 秒看懂房间无线安全</h2>
+        <p class="hero-desc" id="heroDesc">自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。</p>
+
+        <div class="cal-bar" id="calBar">
+          <div class="cal-track"><div class="cal-fill" id="calFill"></div></div>
+          <div class="cal-note" id="calNote">第 0/3 轮扫描中…</div>
+        </div>
+
+        <div class="hero-actions" id="heroActions"></div>
       </div>
     </div>
+
+    <div class="subsystems">
+      <div class="sub-pill" id="pill24">
+        <div class="sub-ic" id="pill24Ic">•</div>
+        <div>
+          <div class="sub-name" id="pill24Name">2.4G 常规频段</div>
+          <div class="sub-status" id="pill24Txt">等待检测</div>
+        </div>
+      </div>
+      <div class="sub-pill" id="pill5">
+        <div class="sub-ic" id="pill5Ic">•</div>
+        <div>
+          <div class="sub-name" id="pill5Name">5G 隐蔽摄像头频段</div>
+          <div class="sub-status" id="pill5Txt">等待检测</div>
+        </div>
+      </div>
+      <div class="sub-pill" id="pillBle">
+        <div class="sub-ic" id="pillBleIc">•</div>
+        <div>
+          <div class="sub-name" id="pillBleName">蓝牙防跟踪 (AirTag/Tile/SmartTag)</div>
+          <div class="sub-status" id="pillBleTxt">等待检测</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Guided Geiger Finder & 10s Wave-Hand Verifier -->
+  <section class="lock-panel" id="lockPanel">
+    <div class="lock-head">
+      <div>
+        <div class="sub" id="lockEyebrow">手持声光寻物定位模式</div>
+        <h3 class="lock-title" id="lockTitle">—</h3>
+      </div>
+      <div class="lock-controls">
+        <button class="small" id="btnLockBeep">开启滴滴声呐音</button>
+        <button class="danger-btn small" id="btnUnlock">结束定位，返回全局仪表盘</button>
+      </div>
+    </div>
+
+    <div class="prox-grid">
+      <div class="prox-box">
+        <div class="prox-num" id="proxNum">0%</div>
+        <div class="prox-dbm" id="lockDbm">— dBm</div>
+      </div>
+      <div>
+        <div class="meter-track"><div class="meter-fill" id="proxBar"></div></div>
+        <div class="dist-guide" id="distGuide">拿起小板在房间慢走，越靠近信号源百分比越高、声音越急促。</div>
+      </div>
+    </div>
+
+    <div class="wave-card" id="waveCard">
+      <div class="wave-head">
+        <div>
+          <strong id="waveCardTitle">10 秒挥手测流向导（区分摄像头与普通家电）</strong>
+          <div class="sub" id="waveCardSub">摄像头拍到挥手动作时，上传流量通常会明显突刺；路由器或灯泡基本平稳。</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="badge b-safe" id="spikeBadge">1.0×</span>
+          <button class="primary small" id="btnWaveTest">开始 10 秒挥手验真</button>
+        </div>
+      </div>
+      <div class="wave-guide" id="waveGuide"></div>
+      <canvas id="wave" width="760" height="110"></canvas>
+    </div>
+
+    <div class="ble-note" id="bleNote"></div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div class="main">
+    <section class="card">
+      <h2>
+        <span id="radarTitle">房间远近信号分布图</span>
+        <span class="badge b-dist" id="radarBadge">3 圈距离</span>
+      </h2>
+      <div id="radarBox"><canvas id="radar" width="380" height="380"></canvas></div>
+      <div class="legend">
+        <span><i style="background:var(--alert)"></i><span id="legAlert">高危</span></span>
+        <span><i style="background:var(--review)"></i><span id="legReview">待复核</span></span>
+        <span><i style="background:#7A8CA5"></i><span id="legBg">常规背景</span></span>
+      </div>
+      <div class="privacy-note" id="privacyNote">
+        隐私保护：板卡默认遮蔽他人设备中间 MAC 地址，不落盘保存任何 Wi-Fi 名称或地址。无线电仅能检测联网或发射信号设备，请配合右侧物理排查清单补盲纯离线录像设备。
+      </div>
+    </section>
+
+    <div class="stack">
+      <!-- Primary Suspect List -->
+      <section class="card">
+        <h2>
+          <span id="attTitle">需要关注的信号</span>
+          <span class="badge b-safe" id="attBadge">0 项</span>
+        </h2>
+        <div id="attBody"></div>
+      </section>
+
+      <!-- Collapsed Filtered Background Devices -->
+      <details class="panel-fold" id="bgFold">
+        <summary><span id="bgSummary">已自动过滤的常规背景与随身设备 (0 台)</span></summary>
+        <div class="fold-body">
+          <div class="bg-note" id="bgNote">以下为隔墙弱信号、常规家用路由器、日常手机蓝牙或你已排除的随身设备，无需担心（点击任意项仍可测试定位）：</div>
+          <div id="bgList"></div>
+        </div>
+      </details>
+
+      <!-- 60s Offline Lens Checklist -->
+      <section class="card">
+        <h2>
+          <span id="chkTitle">60 秒离线镜头物理排查清单</span>
+          <span class="badge b-dist" id="chkBadge">已完成 0/3 项</span>
+        </h2>
+        <div class="chk-list">
+          <label class="chk"><input type="checkbox" class="lens-chk"><span id="chk1">关灯后用手机相机慢扫暗处，检查插座、烟感、时钟孔位是否有微弱红外红点。</span></label>
+          <label class="chk"><input type="checkbox" class="lens-chk"><span id="chk2">打开手电筒贴近眼睛侧照出风口、机顶盒与摆件孔位，寻找针孔镀膜反光。</span></label>
+          <label class="chk"><input type="checkbox" class="lens-chk"><span id="chk3">手指抵住镜面：指尖与倒影间若无任何间隙，需警惕双面镜。</span></label>
+        </div>
+        <div class="chk-done" id="chkDone">无线电 + 光学物理排查均已完成，可以更安心入住了。</div>
+      </section>
+    </div>
   </div>
+
+  <!-- Bottom Collapsed Pro RF Drawer -->
+  <details class="panel-fold pro-drawer" id="proDrawer">
+    <summary><span id="proTitle">专业射频监控数据（创客 / 调试视图）</span></summary>
+    <div class="fold-body">
+      <div class="pro-grid">
+        <div class="pro-cell"><div class="k" id="pkF24">2.4 GHz 累计帧</div><div class="v" id="pvF24">0</div></div>
+        <div class="pro-cell"><div class="k" id="pkF5">5 GHz 累计帧</div><div class="v" id="pvF5" style="color:var(--scan)">0</div></div>
+        <div class="pro-cell"><div class="k" id="pkBle">BLE 累计广播</div><div class="v" id="pvBle">0</div></div>
+        <div class="pro-cell"><div class="k" id="pkCycle">当前巡航轮次</div><div class="v" id="pvCycle">#0</div></div>
+        <div class="pro-cell"><div class="k" id="pkActive">活跃终端 (2.4G/5G/BLE)</div><div class="v" id="pvActive">0 (0/0/0)</div></div>
+        <div class="pro-cell"><div class="k" id="pkDrop">队列丢包数</div><div class="v" id="pvDrop">0</div></div>
+        <div class="pro-cell"><div class="k" id="pkBoard">固件板型</div><div class="v" id="pvBoard" style="font-size:14px">—</div></div>
+      </div>
+    </div>
+  </details>
 </div>
 
 <script>
+const ARC_LEN = 402.12;
+const GAUGE_CX = 130, GAUGE_CY = 128, GAUGE_R = 96;
+
 const I18N = {
   zh: {
-    subtitle: "100% 被动合法监听 · 微雪 ESP32-C5 双频隐私雷达控制台",
-    connect: "连接 ESP32-C5 (USB)", disconnect: "断开连接",
-    trust: "排除随身设备", lockAuto: "锁定最强可疑", unlock: "解锁回双频巡航",
-    beepOff: "声呐音: 关", beepOn: "声呐音: 开", demo: "演示模式", demoStop: "停止演示",
-    frames: "帧", advs: "广播", active: "活跃终端", review: "待复核", alert: "高危警报",
-    lockTitle: "声光盖革寻物 & 挥手流量跳变验真",
-    waveHint: "拿起小板走近可疑位置；静止 3 秒后对着目标大幅挥手，观察下方上行流量是否同步暴涨。",
-    waveChart: "实时上行流量 (KB/s · 区分待机灯泡与动态推流摄像头)",
-    radarTitle: "同心圆距离雷达", disconnected: "未连接", connected: "已连接 · 实时",
-    legAlert: "高危",
-    privacyNote: "隐私保护：板卡默认遮蔽邻近设备中间 MAC 且不落盘保存任何 SSID / MAC；无线电无法发现纯离线插 SD 卡录像设备。",
-    devList: "实时发现设备（点击任意项进入盖革定位）",
-    emptyHint: "点击右上角「连接 ESP32-C5 (USB)」（需 Chrome / Edge），或点「演示模式」先看效果。",
-    chkTitle: "60 秒离线镜头物理排查清单（无线电补盲）",
-    chk1: "关灯后用手机相机慢扫暗处，检查插座/烟感/时钟是否有微弱红外红点。",
-    chk2: "打开手机手电筒贴近眼睛侧照出风口、路由器孔位，寻找针孔镀膜反光。",
-    chk3: "手指抵住镜面：指尖与倒影间无任何间隙需警惕双面镜。",
-    r: ["摄像厂商OUI","IoT模组OUI","隐藏热点","疑似摄像SSID","持续上行视频流","中等上行流量","近场强信号","蓝牙防丢器","多轮持久出现","流量突发跳变"],
-    tier: {alert:"高危",review:"复核",background:"背景"},
-    trusted: "已信任", spike: "疑似动作触发跳变!",
-    ble: {apple_safe:"Apple日常设备",airtag_nearby:"Find My近场",airtag_sep:"AirTag分离态",tile:"Tile追踪器",smarttag:"Samsung追踪器",google_fmd:"Google定位器",ble:"普通BLE"}
+    pageTitle: 'RoomGuard · 房间无线安全仪表盘',
+    subtitle: '双频无线隐私体检仪 · 2.4G + 5G + 蓝牙防跟踪（100% 被动监听）',
+    connIdle: '未连接', connLive: '实时体检中', connDemo: '演示模式',
+    connect: '连接检测板 (USB)', disconnect: '断开连接',
+    demo: '演示体验', demoStop: '退出演示',
+    beepOn: '声呐音: 开', beepOff: '声呐音: 关',
+    lockBeepOn: '关闭滴滴声呐音', lockBeepOff: '开启滴滴声呐音',
+    demoHint: '当前为模拟演示数据，可一键切换三种房间状态体验：',
+    tabSafe: '安全房间', tabReview: '2个待复核', tabAlert: '高危偷拍+追踪器',
+    gzSafe: '安全', gzMid: '待复核', gzAlert: '高危',
+    glIdle: '待连接', gsIdle: '等待检测板',
+    glScan: '体检中', gsScan: c => `第 ${c}/3 轮`,
+    glSafe: '安全', gsSafe: r => `风险指数 ${r}/100`,
+    glReview: '待复核', gsReview: r => `风险指数 ${r}/100`,
+    glAlert: '高危预警', gsAlert: r => `风险指数 ${r}/100`,
+    eyeIdle: '准备就绪',
+    tIdle: '插上检测板，10 秒看懂房间无线安全',
+    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。',
+    ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示',
+    eyeScan: '正在建立房间基准',
+    tScan: c => `正在扫描房间无线信号…（第 ${c}/3 轮）`,
+    dScan: '请先把你自己的手机、平板或笔记本放在检测板附近，稍后可一键排除随身设备。',
+    calNote: c => `已完成 ${c}/3 轮全频段巡航，通常只需约 10 秒。`,
+    eyeSafe: '体检结论：安全',
+    tSafe: '当前房间无线环境安全',
+    dSafe: a => `未发现近处可疑联网摄像头或跟随型蓝牙追踪器。周围扫到 ${a} 个常规路由器或隔墙弱信号，已自动过滤降噪。`,
+    ctaTrust: tr => tr > 0 ? `排除当前随身设备 (${tr})` : '排除当前随身设备',
+    ctaClear: '重置白名单',
+    eyeReview: '体检结论：建议复核',
+    tReview: n => `发现 ${n} 个近处信号建议复核`,
+    dReview: '房间内有近处无线信号带有隐藏名称、物联网模组或上传流量特征（也可能是你自己的手机热点或房内智能家电）。',
+    ctaTrust1: '1. 先排除我的随身设备',
+    ctaLock2: '2. 拿板子带我去找它',
+    eyeAlert: '体检结论：高危预警',
+    tAlert: n => `高危预警：发现 ${n} 个高度可疑设备！`,
+    dAlert: '检测到近处持续上传视频流特征，或持续多轮跟随的分离态蓝牙定位器，请立即启动声光定位贴近排查！',
+    ctaAlertLock: '立即启动声光寻物定位',
+    ctaAlertTrust: '排除贴身自有设备',
+    p24Name: '2.4G 常规频段', p5Name: '5G 隐蔽摄像头频段', pBleName: '蓝牙防跟踪 (AirTag/Tile/SmartTag)',
+    pWait: '等待检测',
+    pOkBg: (n, unit) => `未见异常（已过滤 ${n} ${unit}）`,
+    pUnit24: '个背景', pUnit5: '台 5G 设备', pUnitBle: '个蓝牙信号',
+    pRev: n => `${n} 个待查`, pAlt: n => `${n} 个高危`, pAltBle: n => `${n} 个可疑追踪器`,
+    lockEyebrow: '手持声光寻物定位模式',
+    unlock: '结束定位，返回全局仪表盘',
+    dist0: '距离较远 · 请拿着小板在房间慢走巡视',
+    dist1: '正在接近 · 已进入几米范围内',
+    dist2: '很近了！重点排查眼前 1–2 米插座 / 空调孔 / 路由器 / 摆件',
+    dist3: '紧贴目标！信号源就在附近几十厘米内',
+    waveTitle: '10 秒挥手测流向导（区分摄像头与普通家电）',
+    waveSub: '摄像头拍到挥手动作时，上传流量通常会明显突刺；路由器或灯泡基本平稳。',
+    waveBtn: '开始 10 秒挥手验真', waveBtnRun: '验真计时中…', waveBtnAgain: '再测一次',
+    waveStep1: s => `第 1/2 步（剩余 ${s} 秒）：请保持静止不动，正在记录静止画面流量基线…`,
+    waveStep2: s => `第 2/2 步（剩余 ${s} 秒）：请对着可疑物体大幅挥手！观察下方流量曲线是否突刺…`,
+    waveWarn: x => `验真结果：挥手时上传流量暴涨 ${x} 倍！高度符合实时画面编码推流特征，请重点检查该物体内部孔位！`,
+    waveOk: pk => `验真结果：挥手期间流量平稳（峰值仅 ${pk} KB/s），不像正在实时推流的无线摄像头，更可能是路由器或待机设备。`,
+    bleGuide: '这是一个蓝牙定位器信号，无需做挥手流量测试。请开启滴滴声呐音，手持小板围绕行李夹层、背包底、座椅缝隙及桌面摆件慢扫，声音最急促处即为发射源。',
+    radarTitle: '房间远近信号分布图', radarBadge: '3 圈距离',
+    ringInner: '身边 (<2m)', ringMid: '房间内', ringOuter: '隔墙/远处', ringCenter: '检测板',
+    legAlert: '高危', legReview: '待复核', legBg: '常规背景',
+    privacyNote: '隐私保护：板卡默认遮蔽他人设备中间 MAC 地址，不落盘保存任何 Wi-Fi 名称或地址。无线电仅能检测联网或发射信号设备，请配合右侧物理排查清单补盲纯离线录像设备。',
+    attTitle: '需要关注的信号', attCount: n => n > 0 ? `${n} 项待排查` : '0 项',
+    emptyIdleTitle: '尚未开始检测',
+    emptyIdleDesc: '点击上方「连接 ESP32-C5 开始体检」插入检测板，或点「演示体验」预览安全、复核与高危三种界面。',
+    emptySafeTitle: '当前没有需要排查的可疑无线信号',
+    emptySafeDesc: '建议拿着小板在床头、电视柜与卫生间附近停留 10 秒复查一遍，同时完成下方 60 秒离线镜头物理排查清单。',
+    findBtn: '拿板子去找它 →',
+    dVeryNear: '极近 (<1.5m)', dNear: '房间近处 (约2-4m)', dMid: '中等距离', dFar: '较远/可能隔墙',
+    tierAlert: '高危', tierReview: '待复核', tierBg: '背景', tierTrust: '已排除',
+    bgSummary: n => `已自动过滤的常规背景与随身设备 (${n} 台)`,
+    bgNote: '以下为隔墙弱信号、常规家用路由器、日常手机蓝牙或你已排除的随身设备，无需担心（点击任意项仍可测试定位）：',
+    bgEmpty: '暂无背景设备数据。',
+    chkTitle: '60 秒离线镜头物理排查清单', chkProg: n => `已完成 ${n}/3 项`,
+    chk1: '关灯后用手机相机慢扫暗处，检查插座、烟感、时钟孔位是否有微弱红外红点。',
+    chk2: '打开手电筒贴近眼睛侧照出风口、机顶盒与摆件孔位，寻找针孔镀膜反光。',
+    chk3: '手指抵住镜面：指尖与倒影间若无任何间隙，需警惕双面镜。',
+    chkDone: '无线电 + 光学物理排查均已完成，可以更安心入住了。',
+    proTitle: '专业射频监控数据（创客 / 调试视图）',
+    pkF24: '2.4 GHz 累计帧', pkF5: '5 GHz 累计帧', pkBle: 'BLE 累计广播',
+    pkCycle: '当前巡航轮次', pkActive: '活跃终端 (2.4G/5G/BLE)', pkDrop: '队列丢包数', pkBoard: '固件板型',
+    toastTrustAdded: n => `已排除 ${n} 台贴身自有设备（仅保存在内存，断电清空）。`,
+    toastTrustNone: '附近极近范围内暂无可新排除的设备，请把手机贴近检测板后再点。',
+    toastClear: '已重置随身白名单，下一轮扫描将重新评估所有信号。',
+    toastNoSerial: '请使用 Chrome 或 Edge 浏览器打开以启用 USB 检测板直连。',
+    toastNoLock: '当前没有可自动锁定的可疑目标，可在列表中点击任意设备测试定位。',
+    spikeTxt: '疑似挥手突刺!',
+    bleSafe: '日常个人蓝牙设备',
   },
   en: {
-    subtitle: "100% Passive Listen-Only · Waveshare ESP32-C5 Dual-Band Privacy Radar",
-    connect: "Connect ESP32-C5 (USB)", disconnect: "Disconnect",
-    trust: "Trust Nearby", lockAuto: "Lock Top Suspect", unlock: "Unlock Sweep",
-    beepOff: "Sonar: OFF", beepOn: "Sonar: ON", demo: "Demo Mode", demoStop: "Stop Demo",
-    frames: "Frames", advs: "Advs", active: "Active", review: "Review", alert: "Alerts",
-    lockTitle: "Geiger Proximity & Motion-Spike Verifier",
-    waveHint: "Walk closer to the suspect spot; hold still 3s, then wave to check if uplink traffic spikes.",
-    waveChart: "Live Uplink Traffic (KB/s · separates idle IoT from streaming cameras)",
-    radarTitle: "Proximity Radar", disconnected: "Disconnected", connected: "Connected · Live",
-    legAlert: "Alert",
-    privacyNote: "Privacy: Middle MAC octets are masked on-device; nothing is saved to flash. RF cannot detect purely offline SD-card cameras.",
-    devList: "Discovered Devices (Click any card to lock Geiger finder)",
-    emptyHint: "Click Connect ESP32-C5 (USB) in Chrome/Edge, or try Demo Mode.",
-    chkTitle: "60s Offline Lens Physical Checklist",
-    chk1: "Turn off lights and sweep with phone camera for faint IR LED dots.",
-    chk2: "Shine flashlight next to your eyes to catch pinhole lens glint.",
-    chk3: "Touch mirror surface: zero gap between finger and reflection needs inspection.",
-    r: ["Camera OUI","IoT OUI","Hidden SSID","Camera Keyword","High Uplink Stream","Medium Uplink","Near-field","BLE Tracker","Persistent","Motion Spike!"],
-    tier: {alert:"ALERT",review:"REVIEW",background:"BG"},
-    trusted: "Trusted", spike: "Spike detected!",
-    ble: {apple_safe:"Apple Device",airtag_nearby:"Find My Nearby",airtag_sep:"Separated AirTag",tile:"Tile Tracker",smarttag:"SmartTag",google_fmd:"Google FMD",ble:"BLE"}
+    pageTitle: 'RoomGuard · Room Privacy Verdict Dashboard',
+    subtitle: 'Dual-Band Wireless Privacy Checker · 2.4G + 5G + BLE Tracker (100% Passive)',
+    connIdle: 'Disconnected', connLive: 'Live Scan', connDemo: 'Demo Mode',
+    connect: 'Connect Board (USB)', disconnect: 'Disconnect',
+    demo: 'Demo Mode', demoStop: 'Exit Demo',
+    beepOn: 'Sonar: ON', beepOff: 'Sonar: OFF',
+    lockBeepOn: 'Mute Sonar Beep', lockBeepOff: 'Enable Sonar Beep',
+    demoHint: 'Simulated demo mode — switch between 3 room scenarios:',
+    tabSafe: 'Safe Room', tabReview: '2 To Review', tabAlert: 'Alert: Cam + Tracker',
+    gzSafe: 'Safe', gzMid: 'Review', gzAlert: 'Alert',
+    glIdle: 'Idle', gsIdle: 'Waiting for board',
+    glScan: 'Scanning', gsScan: c => `Cycle ${c}/3`,
+    glSafe: 'Safe', gsSafe: r => `Risk Index ${r}/100`,
+    glReview: 'Review', gsReview: r => `Risk Index ${r}/100`,
+    glAlert: 'High Alert', gsAlert: r => `Risk Index ${r}/100`,
+    eyeIdle: 'Ready',
+    tIdle: 'Plug in the board for a 10-second room safety verdict',
+    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict.',
+    ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo',
+    eyeScan: 'Building room baseline',
+    tScan: c => `Scanning room wireless signals… (Cycle ${c}/3)`,
+    dScan: 'Keep your own phone, tablet, or laptop near the board so you can exclude them in one tap.',
+    calNote: c => `Completed ${c}/3 full dual-band sweeps (~10s total).`,
+    eyeSafe: 'Verdict: Clear',
+    tSafe: 'Your room wireless environment looks safe',
+    dSafe: a => `No suspicious nearby Wi-Fi cameras or persistent BLE trackers found. ${a} routine routers or distant signals were filtered out.`,
+    ctaTrust: tr => tr > 0 ? `Exclude My Devices (${tr})` : 'Exclude My Devices',
+    ctaClear: 'Reset Allowlist',
+    eyeReview: 'Verdict: Worth Checking',
+    tReview: n => `${n} nearby signal(s) worth a quick check`,
+    dReview: 'Nearby wireless signal(s) show a hidden name, IoT module, or uplink traffic (could also be your hotspot or smart appliances).',
+    ctaTrust1: '1. Exclude My Nearby Devices',
+    ctaLock2: '2. Guide Me to It',
+    eyeAlert: 'Verdict: High Alert',
+    tAlert: n => `Alert: ${n} highly suspicious device(s) detected!`,
+    dAlert: 'Detected sustained nearby uplink video-like traffic or a separated BLE tracker following across sweeps. Locate it immediately.',
+    ctaAlertLock: 'Start Geiger Homing Now',
+    ctaAlertTrust: 'Exclude My Own Devices',
+    p24Name: '2.4 GHz Standard Band', p5Name: '5 GHz Hidden Camera Band', pBleName: 'BLE Anti-Tracker (AirTag/Tile/SmartTag)',
+    pWait: 'Waiting',
+    pOkBg: (n, unit) => `Clear (${n} ${unit} filtered)`,
+    pUnit24: 'bg', pUnit5: '5G', pUnitBle: 'BLE',
+    pRev: n => `${n} to check`, pAlt: n => `${n} high alert`, pAltBle: n => `${n} tracker(s)`,
+    lockEyebrow: 'Handheld Geiger Homing Mode',
+    unlock: 'Stop Homing & Return to Verdict',
+    dist0: 'Far away · walk slowly across the room with the board',
+    dist1: 'Getting closer · within a few meters',
+    dist2: 'Very close! Inspect sockets, vents, routers, or clocks within 1–2 m',
+    dist3: 'Right on top of it! Source is within tens of centimeters',
+    waveTitle: '10-Second Wave-Hand Traffic Test (Camera vs. Appliance)',
+    waveSub: 'Cameras usually spike uplink bitrate when you wave; routers and bulbs stay flat.',
+    waveBtn: 'Start 10s Wave Test', waveBtnRun: 'Testing…', waveBtnAgain: 'Run Again',
+    waveStep1: s => `Step 1/2 (${s}s left): Hold completely still to capture the idle baseline…`,
+    waveStep2: s => `Step 2/2 (${s}s left): Wave broadly in front of the object and watch the curve!`,
+    waveWarn: x => `Result: Uplink jumped ${x}× during waving! Strongly matches live video encoding — inspect lens openings closely.`,
+    waveOk: pk => `Result: Traffic stayed flat (peak ${pk} KB/s). Unlikely to be a live-streaming camera; more likely a router or idle device.`,
+    bleGuide: 'This is a Bluetooth tracker signal (no wave-test needed). Turn on sonar beep and sweep bags, pockets, seams, and decor — fastest beep marks the source.',
+    radarTitle: 'Room Signal Proximity Map', radarBadge: '3 Zones',
+    ringInner: 'Close (<2m)', ringMid: 'In Room', ringOuter: 'Next Room', ringCenter: 'Board',
+    legAlert: 'Alert', legReview: 'Review', legBg: 'Background',
+    privacyNote: 'Privacy: Middle MAC octets are masked on-device; nothing is stored to flash. RF only sees wireless transmitters — use the 60s optical checklist for offline SD-card lenses.',
+    attTitle: 'Signals Needing Attention', attCount: n => n > 0 ? `${n} to check` : '0 items',
+    emptyIdleTitle: 'No scan running yet',
+    emptyIdleDesc: 'Connect your ESP32-C5 above, or click Demo Mode to preview safe, review, and alert dashboards.',
+    emptySafeTitle: 'No suspicious wireless signals right now',
+    emptySafeDesc: 'Walk past bedside, TV console, and bathroom for ~10s, then finish the 60s offline lens checklist below.',
+    findBtn: 'Locate With Board →',
+    dVeryNear: 'Very close (<1.5m)', dNear: 'Nearby (~2–4m)', dMid: 'Medium range', dFar: 'Far / Next room',
+    tierAlert: 'Alert', tierReview: 'Review', tierBg: 'Background', tierTrust: 'Trusted',
+    bgSummary: n => `Filtered Background & Trusted Devices (${n})`,
+    bgNote: 'Distant routers, neighbor signals, everyday phones, or devices you excluded. Click any row to test locating.',
+    bgEmpty: 'No background devices yet.',
+    chkTitle: '60s Offline Lens Physical Checklist', chkProg: n => `${n}/3 done`,
+    chk1: 'Turn off lights and scan dark areas with your phone camera for faint IR LED dots.',
+    chk2: 'Shine a flashlight right next to your eye into vents, outlets, and clocks to spot lens glint.',
+    chk3: 'Touch mirrors: zero gap between fingertip and reflection warrants closer inspection.',
+    chkDone: 'Both RF and optical checks are complete.',
+    proTitle: 'Advanced RF Telemetry (Maker / Debug View)',
+    pkF24: '2.4 GHz Frames', pkF5: '5 GHz Frames', pkBle: 'BLE Advs',
+    pkCycle: 'Sweep Cycle', pkActive: 'Active (2.4G/5G/BLE)', pkDrop: 'Dropped Queue', pkBoard: 'Board',
+    toastTrustAdded: n => `Excluded ${n} nearby device(s) in RAM only (cleared on power-off).`,
+    toastTrustNone: 'No new very-close devices to exclude. Place your phone right beside the board and retry.',
+    toastClear: 'Allowlist reset. Next sweep will re-evaluate all nearby signals.',
+    toastNoSerial: 'Please open in Chrome or Edge to use USB WebSerial.',
+    toastNoLock: 'No suspect to auto-lock right now. Click any device row to test homing.',
+    spikeTxt: 'Motion Spike!',
+    bleSafe: 'Everyday personal BLE device',
   }
 };
 
 let lang = 'zh';
 let port = null, reader = null, writer = null, keepReading = false;
-let latestDevs = [], sweepAngle = 0, lockedDev = null;
+let latestMsg = null, latestDevs = [], lockedDev = null;
+let connCycles = 0, sweepAngle = 0;
 let waveHistory = new Array(50).fill(0);
 let beepOn = false, audioCtx = null, nextBeepAt = 0;
-let demoTimer = null, demoTick = 0;
+let demoTimer = null, demoTick = 0, demoScenario = 'safe';
+let toastTimer = null;
+
+// 10s wave-hand verifier state
+let waveTest = { active: false, startAt: 0, timer: null, baseSamples: [], peakUp: 0, peakSpike: 1, doneKind: '', doneVal: '', doneCls: '' };
 
 const $ = id => document.getElementById(id);
 
-function applyLang() {
-  const t = I18N[lang];
-  document.querySelectorAll('[data-i18n]').forEach(el => {
-    const k = el.dataset.i18n;
-    if (t[k]) el.textContent = t[k];
-  });
-  $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
-  $('btnConnect').textContent = port ? t.disconnect : t.connect;
-  $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
-  $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
-  $('connTag').textContent = (port || demoTimer) ? t.connected : t.disconnected;
-  renderList(latestDevs);
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
 
-$('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; applyLang(); };
+function showToast(text, kind = 'ok', ms = 3800) {
+  const el = $('toast');
+  el.textContent = text;
+  el.className = 'toast show' + (kind === 'info' ? ' info' : kind === 'warn' ? ' warn' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
 
-function decodeReasons(mask) {
-  const labels = I18N[lang].r;
-  const out = [];
-  for (let i = 0; i < labels.length; i++) {
-    if (mask & (1 << i)) out.push(labels[i]);
-  }
-  return out;
+function gaugeCoords(pct) {
+  const clamped = Math.max(0, Math.min(1, pct));
+  const deg = 150 + clamped * 240;
+  const rad = deg * Math.PI / 180;
+  return { x: GAUGE_CX + GAUGE_R * Math.cos(rad), y: GAUGE_CY + GAUGE_R * Math.sin(rad) };
+}
+
+function setGauge(pct, color, label, sub) {
+  const p = Math.max(0, Math.min(1, pct));
+  $('gaugeFill').style.strokeDashoffset = (ARC_LEN * (1 - p)).toFixed(2);
+  $('gaugeFill').style.stroke = color;
+  const pt = gaugeCoords(p);
+  $('gaugeDot').setAttribute('cx', pt.x.toFixed(1));
+  $('gaugeDot').setAttribute('cy', pt.y.toFixed(1));
+  $('gaugeDot').setAttribute('fill', color);
+  $('gaugeLabel').textContent = label;
+  $('gaugeLabel').style.color = color === '#334761' ? 'var(--muted)' : color;
+  $('gaugeSub').textContent = sub;
 }
 
 function bandBadge(b) {
@@ -271,98 +819,525 @@ function bandBadge(b) {
   return '<span class="badge b-ble">BLE</span>';
 }
 
-function renderList(devs) {
+function distTag(rssi) {
   const t = I18N[lang];
-  $('devCount').textContent = devs.length;
-  if (!devs.length) return;
-  $('devList').innerHTML = devs.map(d => {
-    const cls = d.trusted ? 'trusted' : (d.tier === 'alert' ? 'alert' : d.tier === 'review' ? 'review' : '');
-    const tierBadge = d.trusted
-      ? `<span class="badge b-trust">${t.trusted}</span>`
-      : `<span class="badge ${d.tier==='alert'?'b-alert':d.tier==='review'?'b-review':'b-ok'}">${t.tier[d.tier]||d.tier} ${d.risk}</span>`;
-    const bleTag = (d.band === 'BLE' && d.ble && d.ble !== 'none') ? `<span class="chip">${t.ble[d.ble]||d.ble}</span>` : '';
-    const chips = decodeReasons(d.reasons || 0).map(r => `<span class="chip">${r}</span>`).join('');
-    const chTxt = d.band === 'BLE' ? 'BLE' : `CH ${d.ch}`;
-    return `<div class="dev ${cls}" data-id="${d.id}">
-      <div class="dev-top">
-        <div class="dev-title">${bandBadge(d.band)}<span>${d.vendor}</span>${tierBadge}</div>
-        <div class="sub">${d.rssi} dBm · ${d.prox}%</div>
-      </div>
-      <div class="dev-meta">${d.oui} · ${chTxt} · ↑ ${Number(d.up_kbps).toFixed(1)} KB/s · ↓ ${Number(d.dn_kbps).toFixed(1)} KB/s · ${d.cycles}c</div>
-      ${(bleTag || chips) ? `<div class="reasons">${bleTag}${chips}</div>` : ''}
-    </div>`;
-  }).join('');
-  document.querySelectorAll('.dev').forEach(el => {
-    el.onclick = () => sendCmd('LOCK ' + el.dataset.id);
-  });
+  if (rssi >= -48) return t.dVeryNear;
+  if (rssi >= -60) return t.dNear;
+  if (rssi >= -72) return t.dMid;
+  return t.dFar;
 }
+
+function humanTitle(d) {
+  const zh = lang === 'zh';
+  const b = d.band === '5G' ? '5G' : d.band === '2.4G' ? '2.4G' : 'BLE';
+  if (d.band === 'BLE') {
+    if (d.ble === 'airtag_sep') return zh ? '疑似分离态 AirTag 追踪器' : 'Possible Separated AirTag Tracker';
+    if (d.ble === 'airtag_nearby') return zh ? '附近 Apple Find My 防丢器' : 'Nearby Apple Find My Tag';
+    if (d.ble === 'tile') return zh ? 'Tile 蓝牙追踪器' : 'Tile Bluetooth Tracker';
+    if (d.ble === 'smarttag') return zh ? '三星 SmartTag 追踪器' : 'Samsung SmartTag Tracker';
+    if (d.ble === 'google_fmd') return zh ? 'Google 防丢追踪器' : 'Google Find My Tracker';
+    if (d.ble === 'apple_safe') return zh ? '日常苹果随身设备' : 'Everyday Apple Device';
+    return zh ? '普通蓝牙设备' : 'Routine Bluetooth Device';
+  }
+  if (d.cat === 'camera') return zh ? `安防/摄像品牌无线设备 (${d.vendor})` : `Camera-Brand Wireless Device (${d.vendor})`;
+  if (d.reasons & 8) return zh ? `疑似摄像头热点名称信号 (${b})` : `Camera-Like Hotspot Name (${b})`;
+  if (d.cat === 'iot') return zh ? `物联网/摄像常用无线模组 (${d.vendor})` : `IoT / Camera Radio Module (${d.vendor})`;
+  if (d.reasons & 16) return zh ? `正在持续上传数据的 ${b} 无线设备` : `High-Uplink ${b} Wireless Device`;
+  if (d.hidden || (d.reasons & 4)) return zh ? `隐藏名称的近处 ${b} 无线信号` : `Hidden Nearby ${b} Network`;
+  if (d.cat === 'router') return zh ? `常规家用/酒店路由器 (${d.vendor})` : `Routine Router (${d.vendor})`;
+  if (d.cat === 'personal') return zh ? `日常手机/电脑设备 (${d.vendor})` : `Personal Phone / PC (${d.vendor})`;
+  return zh ? `近处未知 ${b} 无线信号` : `Unknown Nearby ${b} Signal`;
+}
+
+function humanReason(d) {
+  const r = d.reasons || 0;
+  const zh = lang === 'zh';
+  const parts = [];
+  if (d.band === 'BLE') {
+    if (d.ble === 'airtag_sep') parts.push(zh ? '检测到处于离线/与主人分离状态的 AirTag 广播特征' : 'broadcasting separated/away Find My signature');
+    else if (r & 128) parts.push(zh ? '匹配常见蓝牙防丢追踪器广播特征' : 'matches known BLE tracker advertising');
+    if (r & 256) parts.push(zh ? `已连续出现 ${d.cycles} 轮（非路人瞬间经过）` : `persisted across ${d.cycles} sweeps (not just passing by)`);
+    if (r & 64) parts.push(zh ? '信号就处在房间近处' : 'signal strength indicates close range');
+    return parts.length
+      ? (zh ? '为什么提醒你：' : 'Why flagged: ') + parts.join(zh ? '，' : '; ') + (zh ? '。建议开启声呐音绕行李和缝隙排查。' : '.')
+      : (zh ? '普通蓝牙广播，无明显追踪风险。' : 'Routine Bluetooth signal with no tracker flag.');
+  }
+  if (r & 8) parts.push(zh ? '广播名称命中常见摄像头热点关键词' : 'SSID matches common camera hotspot keyword');
+  if (r & 1) parts.push(zh ? '硬件号段属于安防/摄像品牌厂商' : 'MAC prefix matches a camera/security brand');
+  if (r & 2) parts.push(zh ? '硬件号段常见于智能家电或低价摄像头模组' : 'MAC prefix matches IoT/camera SoC module');
+  if (r & 4) parts.push(zh ? '刻意隐藏了 Wi-Fi 名称' : 'broadcasting with a hidden Wi-Fi name');
+  if (r & 16) parts.push(zh ? `检测到持续偏高上传流量（约 ${Number(d.up_kbps).toFixed(1)} KB/s），符合视频推流特征` : `sustained high uplink (${Number(d.up_kbps).toFixed(1)} KB/s)`);
+  else if (r & 32) parts.push(zh ? `有中等上传流量（约 ${Number(d.up_kbps).toFixed(1)} KB/s）` : `moderate uplink activity (${Number(d.up_kbps).toFixed(1)} KB/s)`);
+  if (r & 512) parts.push(zh ? `刚刚出现 ${Number(d.spike).toFixed(1)} 倍突发流量跳变` : `recent ${Number(d.spike).toFixed(1)}× traffic spike`);
+  if (r & 64) parts.push(zh ? '距离检测板很近' : 'very close to the board');
+  if (!parts.length) return zh ? '弱信号或常规背景设备，已自动降噪过滤。' : 'Low-risk background or distant signal.';
+  return (zh ? '为什么提醒你：' : 'Why flagged: ') + parts.join(zh ? '，' : '; ') + (zh ? '。建议点右侧按钮贴近并做挥手验真。' : '.');
+}
+
+function updateSubPill(idPrefix, state, ic, name, status) {
+  const pill = $(idPrefix);
+  pill.className = 'sub-pill' + (state ? ' s-' + state : '');
+  $(idPrefix + 'Ic').textContent = ic;
+  $(idPrefix + 'Name').textContent = name;
+  $(idPrefix + 'Txt').textContent = status;
+}
+
+function renderHeroAndSubsystems() {
+  const t = I18N[lang];
+  const hero = $('heroCard');
+  const activeMode = port ? 'live' : (demoTimer ? 'demo' : 'idle');
+
+  if (activeMode === 'idle' || !latestMsg) {
+    hero.dataset.state = 'idle';
+    setGauge(0, '#334761', t.glIdle, t.gsIdle);
+    $('heroEyebrow').textContent = t.eyeIdle;
+    $('heroTitle').textContent = t.tIdle;
+    $('heroDesc').textContent = t.dIdle;
+    $('calBar').classList.remove('show');
+    $('heroActions').innerHTML = `
+      <button class="primary" id="heroBtnConn">${t.ctaConnect}</button>
+      <button class="ghost" id="heroBtnDemo">${t.ctaDemo}</button>`;
+    $('heroBtnConn').onclick = () => connectSerial();
+    $('heroBtnDemo').onclick = () => startDemo('alert');
+    updateSubPill('pill24', '', '•', t.p24Name, t.pWait);
+    updateSubPill('pill5', '', '•', t.p5Name, t.pWait);
+    updateSubPill('pillBle', '', '•', t.pBleName, t.pWait);
+    return;
+  }
+
+  const m = latestMsg;
+  const devs = latestDevs || [];
+  const untrustedAlert = devs.filter(d => !d.trusted && d.tier === 'alert').length;
+  const untrustedReview = devs.filter(d => !d.trusted && d.tier === 'review').length;
+  const alertCnt = Math.max(m.alert || 0, untrustedAlert);
+  const reviewCnt = Math.max(m.review || 0, untrustedReview);
+  const trustedCnt = m.trusted || devs.filter(d => d.trusted).length;
+  const maxRisk = devs.filter(d => !d.trusted).reduce((mx, d) => Math.max(mx, Number(d.risk || 0)), 0);
+
+  const isCalibrating = activeMode === 'live' && connCycles < 3 && alertCnt === 0;
+  let state = 'safe';
+  if (isCalibrating) {
+    state = 'scan';
+    hero.dataset.state = 'scan';
+    setGauge(connCycles / 3, '#38BDF8', t.glScan, t.gsScan(connCycles));
+    $('heroEyebrow').textContent = t.eyeScan;
+    $('heroTitle').textContent = t.tScan(connCycles);
+    $('heroDesc').textContent = t.dScan;
+    $('calBar').classList.add('show');
+    $('calFill').style.width = `${Math.round((connCycles / 3) * 100)}%`;
+    $('calNote').textContent = t.calNote(connCycles);
+    $('heroActions').innerHTML = `<button class="safe-btn" id="heroBtnTrust">${t.ctaTrust(trustedCnt)}</button>`;
+    $('heroBtnTrust').onclick = () => sendCmd('TRUST');
+  } else if (alertCnt > 0) {
+    state = 'alert';
+    const score = Math.max(70, Math.min(100, maxRisk || 82));
+    hero.dataset.state = 'alert';
+    setGauge(score / 100, '#F04452', t.glAlert, t.gsAlert(score));
+    $('heroEyebrow').textContent = t.eyeAlert;
+    $('heroTitle').textContent = t.tAlert(alertCnt);
+    $('heroDesc').textContent = t.dAlert;
+    $('calBar').classList.remove('show');
+    $('heroActions').innerHTML = `
+      <button class="danger-btn" id="heroBtnLock">${t.ctaAlertLock}</button>
+      <button class="ghost" id="heroBtnTrust">${t.ctaAlertTrust}</button>`;
+    $('heroBtnLock').onclick = () => sendCmd('LOCK AUTO');
+    $('heroBtnTrust').onclick = () => sendCmd('TRUST');
+  } else if (reviewCnt > 0) {
+    state = 'review';
+    const score = Math.max(40, Math.min(64, maxRisk || 48));
+    hero.dataset.state = 'review';
+    setGauge(score / 100, '#F5A524', t.glReview, t.gsReview(score));
+    $('heroEyebrow').textContent = t.eyeReview;
+    $('heroTitle').textContent = t.tReview(reviewCnt);
+    $('heroDesc').textContent = t.dReview;
+    $('calBar').classList.remove('show');
+    $('heroActions').innerHTML = `
+      <button class="safe-btn" id="heroBtnTrust">${t.ctaTrust1}</button>
+      <button class="warn-btn" id="heroBtnLock">${t.ctaLock2}</button>`;
+    $('heroBtnTrust').onclick = () => sendCmd('TRUST');
+    $('heroBtnLock').onclick = () => sendCmd('LOCK AUTO');
+  } else {
+    state = 'safe';
+    const score = Math.min(26, maxRisk);
+    hero.dataset.state = 'safe';
+    setGauge(Math.max(0.08, score / 100), '#1FD08E', t.glSafe, t.gsSafe(score));
+    $('heroEyebrow').textContent = t.eyeSafe;
+    $('heroTitle').textContent = t.tSafe;
+    $('heroDesc').textContent = t.dSafe(m.active || devs.length);
+    $('calBar').classList.remove('show');
+    $('heroActions').innerHTML = `
+      <button class="safe-btn" id="heroBtnTrust">${t.ctaTrust(trustedCnt)}</button>
+      ${trustedCnt > 0 ? `<button class="ghost small" id="heroBtnClear">${t.ctaClear}</button>` : ''}`;
+    $('heroBtnTrust').onclick = () => sendCmd('TRUST');
+    if (trustedCnt > 0) $('heroBtnClear').onclick = () => sendCmd('CLEAR');
+  }
+
+  // Subsystem pills
+  const evalBand = (band, totalActive, unit, altFn, idPrefix, name) => {
+    const bd = devs.filter(d => !d.trusted && d.band === band);
+    const al = bd.filter(d => d.tier === 'alert').length;
+    const rv = bd.filter(d => d.tier === 'review').length;
+    if (al > 0) updateSubPill(idPrefix, 'alert', '!', name, altFn(al));
+    else if (rv > 0) updateSubPill(idPrefix, 'review', '!', name, t.pRev(rv));
+    else if (state === 'scan') updateSubPill(idPrefix, 'scan', '…', name, t.pOkBg(totalActive, unit));
+    else updateSubPill(idPrefix, 'safe', '✓', name, t.pOkBg(totalActive, unit));
+  };
+  evalBand('2.4G', m.a24 ?? devs.filter(d => d.band === '2.4G').length, t.pUnit24, t.pAlt, 'pill24', t.p24Name);
+  evalBand('5G', m.a5 ?? devs.filter(d => d.band === '5G').length, t.pUnit5, t.pAlt, 'pill5', t.p5Name);
+  evalBand('BLE', m.able ?? devs.filter(d => d.band === 'BLE').length, t.pUnitBle, t.pAltBle, 'pillBle', t.pBleName);
+}
+
+function renderLists() {
+  const t = I18N[lang];
+  const suspects = latestDevs.filter(d => !d.trusted && (d.tier === 'alert' || d.tier === 'review'))
+    .sort((a, b) => (b.tier === 'alert' ? 1 : 0) - (a.tier === 'alert' ? 1 : 0) || (b.risk || 0) - (a.risk || 0));
+  const background = latestDevs.filter(d => d.trusted || (d.tier !== 'alert' && d.tier !== 'review'))
+    .sort((a, b) => (a.trusted ? 1 : 0) - (b.trusted ? 1 : 0) || (b.rssi || -100) - (a.rssi || -100));
+
+  $('attBadge').textContent = t.attCount(suspects.length);
+  $('attBadge').className = 'badge ' + (
+    suspects.some(d => d.tier === 'alert') ? 'b-alert' : (suspects.length > 0 ? 'b-review' : 'b-safe')
+  );
+
+  if (!port && !demoTimer && !latestMsg) {
+    $('attBody').innerHTML = `<div class="calm-empty idle">
+      <div class="calm-ic">◎</div>
+      <div><div class="calm-title">${t.emptyIdleTitle}</div><div class="calm-desc">${t.emptyIdleDesc}</div></div>
+    </div>`;
+  } else if (!suspects.length) {
+    $('attBody').innerHTML = `<div class="calm-empty">
+      <div class="calm-ic">✓</div>
+      <div><div class="calm-title">${t.emptySafeTitle}</div><div class="calm-desc">${t.emptySafeDesc}</div></div>
+    </div>`;
+  } else {
+    $('attBody').innerHTML = '<div class="dev-list">' + suspects.map(d => {
+      const chTxt = d.band === 'BLE' ? 'BLE' : `CH ${d.ch}`;
+      const tierBadge = d.tier === 'alert'
+        ? `<span class="badge b-alert">${t.tierAlert} ${d.risk}</span>`
+        : `<span class="badge b-review">${t.tierReview} ${d.risk}</span>`;
+      const tech = `${d.band === '5G' ? '5 GHz' : d.band === '2.4G' ? '2.4 GHz' : 'BLE'} · ${chTxt} · ${d.rssi} dBm` +
+        (d.band !== 'BLE' ? ` · ↑ ${Number(d.up_kbps).toFixed(1)} KB/s` : '') +
+        ` · ${esc(d.oui)}`;
+      return `<div class="dev-card tier-${d.tier}">
+        <div class="dev-top">
+          <div class="dev-title">${bandBadge(d.band)}<span>${esc(humanTitle(d))}</span></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span class="badge b-dist">${distTag(d.rssi)}</span>
+            ${tierBadge}
+          </div>
+        </div>
+        <div class="dev-why">${esc(humanReason(d))}</div>
+        <div class="dev-foot">
+          <span class="dev-tech">${tech}</span>
+          <button class="small ${d.tier === 'alert' ? 'danger-btn' : 'warn-btn'}" data-lock="${esc(d.id)}">${t.findBtn}</button>
+        </div>
+      </div>`;
+    }).join('') + '</div>';
+    $('attBody').querySelectorAll('[data-lock]').forEach(btn => {
+      btn.onclick = () => sendCmd('LOCK ' + btn.dataset.lock);
+    });
+  }
+
+  $('bgSummary').textContent = t.bgSummary(background.length);
+  if (!background.length) {
+    $('bgList').innerHTML = `<div class="sub">${t.bgEmpty}</div>`;
+  } else {
+    $('bgList').innerHTML = background.map(d => {
+      const chTxt = d.band === 'BLE' ? 'BLE' : `CH ${d.ch}`;
+      const badge = d.trusted
+        ? `<span class="badge b-scan">${t.tierTrust}</span>`
+        : `<span class="badge b-dist">${distTag(d.rssi)}</span>`;
+      return `<div class="bg-row ${d.trusted ? 'trusted' : ''}" data-lock="${esc(d.id)}">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+          ${bandBadge(d.band)}
+          <strong>${esc(humanTitle(d))}</strong>
+          ${badge}
+        </div>
+        <span class="dev-tech">${chTxt} · ${d.rssi} dBm · ${esc(d.oui)}</span>
+      </div>`;
+    }).join('');
+    $('bgList').querySelectorAll('[data-lock]').forEach(row => {
+      row.onclick = () => sendCmd('LOCK ' + row.dataset.lock);
+    });
+  }
+}
+
+function renderProTelemetry() {
+  if (!latestMsg) return;
+  const m = latestMsg;
+  $('pvF24').textContent = m.f24 ?? 0;
+  $('pvF5').textContent = m.f5 ?? 0;
+  $('pvBle').textContent = m.ble ?? 0;
+  $('pvCycle').textContent = '#' + (m.cycle ?? 0);
+  const a24 = m.a24 ?? latestDevs.filter(d => d.band === '2.4G').length;
+  const a5 = m.a5 ?? latestDevs.filter(d => d.band === '5G').length;
+  const able = m.able ?? latestDevs.filter(d => d.band === 'BLE').length;
+  $('pvActive').textContent = `${m.active ?? latestDevs.length} (${a24}/${a5}/${able})`;
+  $('pvDrop').textContent = m.dropped ?? 0;
+  $('pvBoard').textContent = m.board || '—';
+}
+
+function renderLockPanel() {
+  const t = I18N[lang];
+  if (!lockedDev) {
+    $('lockPanel').classList.remove('active');
+    return;
+  }
+  const d = lockedDev;
+  $('lockPanel').classList.add('active');
+  $('lockTitle').innerHTML = `${bandBadge(d.band)}<span>${esc(humanTitle(d))}</span>`;
+  const prox = Math.max(0, Math.min(100, Math.round(Number(d.prox || 0))));
+  $('proxNum').textContent = `${prox}%`;
+  $('lockDbm').textContent = `${d.rssi} dBm · ${d.band === 'BLE' ? 'BLE' : 'CH ' + d.ch}`;
+  $('proxBar').style.width = `${prox}%`;
+  $('distGuide').textContent = prox >= 80 ? t.dist3 : prox >= 60 ? t.dist2 : prox >= 30 ? t.dist1 : t.dist0;
+  $('btnLockBeep').textContent = beepOn ? t.lockBeepOn : t.lockBeepOff;
+
+  if (d.band === 'BLE') {
+    $('waveCard').style.display = 'none';
+    $('bleNote').classList.add('show');
+    $('bleNote').textContent = t.bleGuide;
+  } else {
+    $('waveCard').style.display = 'block';
+    $('bleNote').classList.remove('show');
+    const up = Number(d.up_kbps || 0);
+    const sp = Number(d.spike || 1);
+    const sb = $('spikeBadge');
+    sb.textContent = sp >= 2.5 ? `${sp.toFixed(1)}× ${t.spikeTxt}` : `${sp.toFixed(1)}× · ↑ ${up.toFixed(1)} KB/s`;
+    sb.className = 'badge ' + (sp >= 2.5 ? 'b-alert' : up >= 18 ? 'b-review' : 'b-safe');
+    if (waveTest.doneKind) {
+      $('waveGuide').className = 'wave-guide show ' + waveTest.doneCls;
+      $('waveGuide').textContent = waveTest.doneKind === 'warn' ? t.waveWarn(waveTest.doneVal) : t.waveOk(waveTest.doneVal);
+    } else if (!waveTest.active) {
+      $('waveGuide').className = 'wave-guide';
+    }
+  }
+}
+
+function resetWaveTest() {
+  clearInterval(waveTest.timer);
+  waveTest = { active: false, startAt: 0, timer: null, baseSamples: [], peakUp: 0, peakSpike: 1, doneKind: '', doneVal: '', doneCls: '' };
+  $('btnWaveTest').disabled = false;
+  $('btnWaveTest').textContent = I18N[lang].waveBtn;
+  $('waveGuide').className = 'wave-guide';
+}
+
+$('btnWaveTest').onclick = () => {
+  if (!lockedDev || lockedDev.band === 'BLE') return;
+  resetWaveTest();
+  waveTest.active = true;
+  waveTest.startAt = performance.now();
+  $('btnWaveTest').disabled = true;
+  $('btnWaveTest').textContent = I18N[lang].waveBtnRun;
+  const tick = () => {
+    const t = I18N[lang];
+    const elapsed = (performance.now() - waveTest.startAt) / 1000;
+    const up = Number(lockedDev?.up_kbps || 0);
+    const sp = Number(lockedDev?.spike || 1);
+    if (elapsed < 3.0) {
+      waveTest.baseSamples.push(up);
+      $('waveGuide').className = 'wave-guide show step1';
+      $('waveGuide').textContent = t.waveStep1(Math.max(1, Math.ceil(3.0 - elapsed)));
+    } else if (elapsed < 10.0) {
+      if (up > waveTest.peakUp) waveTest.peakUp = up;
+      if (sp > waveTest.peakSpike) waveTest.peakSpike = sp;
+      $('waveGuide').className = 'wave-guide show step2';
+      $('waveGuide').textContent = t.waveStep2(Math.max(1, Math.ceil(10.0 - elapsed)));
+    } else {
+      clearInterval(waveTest.timer);
+      waveTest.active = false;
+      const baseAvg = waveTest.baseSamples.length
+        ? waveTest.baseSamples.reduce((a, b) => a + b, 0) / waveTest.baseSamples.length
+        : 1;
+      const ratio = Math.max(waveTest.peakSpike, waveTest.peakUp / Math.max(baseAvg, 3));
+      const triggered = waveTest.peakSpike >= 2.5 || waveTest.peakUp >= Math.max(18, baseAvg * 2.3);
+      waveTest.doneCls = triggered ? 'res-warn' : 'res-ok';
+      waveTest.doneKind = triggered ? 'warn' : 'ok';
+      waveTest.doneVal = triggered ? ratio.toFixed(1) : waveTest.peakUp.toFixed(1);
+      $('waveGuide').className = 'wave-guide show ' + waveTest.doneCls;
+      $('waveGuide').textContent = triggered ? t.waveWarn(waveTest.doneVal) : t.waveOk(waveTest.doneVal);
+      $('btnWaveTest').disabled = false;
+      $('btnWaveTest').textContent = t.waveBtnAgain;
+    }
+  };
+  tick();
+  waveTest.timer = setInterval(tick, 200);
+};
+
+function applyLang() {
+  const t = I18N[lang];
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t.pageTitle;
+  $('hdrSub').textContent = t.subtitle;
+  $('btnConnect').textContent = port ? t.disconnect : t.connect;
+  $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
+  $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
+  $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
+  const pill = $('connPill');
+  if (port) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connLive; }
+  else if (demoTimer) { pill.className = 'conn-pill demo'; $('connTxt').textContent = t.connDemo; }
+  else { pill.className = 'conn-pill'; $('connTxt').textContent = t.connIdle; }
+  $('demoHint').textContent = t.demoHint;
+  $('tabSafe').textContent = t.tabSafe;
+  $('tabReview').textContent = t.tabReview;
+  $('tabAlert').textContent = t.tabAlert;
+  $('gzSafe').textContent = t.gzSafe;
+  $('gzMid').textContent = t.gzMid;
+  $('gzAlert').textContent = t.gzAlert;
+  $('lockEyebrow').textContent = t.lockEyebrow;
+  $('btnUnlock').textContent = t.unlock;
+  $('waveCardTitle').textContent = t.waveTitle;
+  $('waveCardSub').textContent = t.waveSub;
+  if (!waveTest.active) $('btnWaveTest').textContent = waveTest.doneKind ? t.waveBtnAgain : t.waveBtn;
+  $('radarTitle').textContent = t.radarTitle;
+  $('radarBadge').textContent = t.radarBadge;
+  $('legAlert').textContent = t.legAlert;
+  $('legReview').textContent = t.legReview;
+  $('legBg').textContent = t.legBg;
+  $('privacyNote').textContent = t.privacyNote;
+  $('attTitle').textContent = t.attTitle;
+  $('bgNote').textContent = t.bgNote;
+  $('chkTitle').textContent = t.chkTitle;
+  $('chk1').textContent = t.chk1;
+  $('chk2').textContent = t.chk2;
+  $('chk3').textContent = t.chk3;
+  $('chkDone').textContent = t.chkDone;
+  $('proTitle').textContent = t.proTitle;
+  $('pkF24').textContent = t.pkF24;
+  $('pkF5').textContent = t.pkF5;
+  $('pkBle').textContent = t.pkBle;
+  $('pkCycle').textContent = t.pkCycle;
+  $('pkActive').textContent = t.pkActive;
+  $('pkDrop').textContent = t.pkDrop;
+  $('pkBoard').textContent = t.pkBoard;
+  updateChecklist();
+  renderHeroAndSubsystems();
+  renderLists();
+  renderLockPanel();
+  renderProTelemetry();
+}
+
+$('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; applyLang(); };
+
+function updateChecklist() {
+  const checked = document.querySelectorAll('.lens-chk:checked').length;
+  $('chkBadge').textContent = I18N[lang].chkProg(checked);
+  $('chkBadge').className = 'badge ' + (checked === 3 ? 'b-safe' : 'b-dist');
+  $('chkDone').classList.toggle('show', checked === 3);
+}
+document.querySelectorAll('.lens-chk').forEach(el => el.addEventListener('change', updateChecklist));
 
 function handleMessage(msg) {
   if (msg.type === 'cycle') {
-    $('sF24').textContent = msg.f24;
-    $('sF5').textContent = msg.f5;
-    $('sBle').textContent = msg.ble;
-    $('sActive').textContent = msg.active;
-    $('sReview').textContent = msg.review;
-    $('sAlert').textContent = msg.alert;
-    $('statusLine').textContent = `${msg.board || 'esp32c5'} · cycle #${msg.cycle} · dropped ${msg.dropped || 0} · trusted ${msg.trusted || 0}`;
-    const dot = $('hdrDot');
-    dot.className = 'dot ' + (msg.alert > 0 ? 'alert' : msg.review > 0 ? 'review' : 'ok');
+    if (port && !demoTimer) connCycles++;
+    latestMsg = msg;
     latestDevs = msg.devs || [];
-    renderList(latestDevs);
+    renderHeroAndSubsystems();
+    renderLists();
+    renderProTelemetry();
   } else if (msg.type === 'lock' && msg.dev) {
+    const prevId = lockedDev?.id;
     lockedDev = msg.dev;
-    $('lockPanel').classList.add('active');
-    $('lockName').innerHTML = `${bandBadge(msg.dev.band)} ${msg.dev.vendor} · ${msg.dev.oui}`;
-    $('proxNum').textContent = msg.dev.prox;
-    $('lockRssi').textContent = `${msg.dev.rssi} dBm · ${msg.dev.band === 'BLE' ? 'BLE' : 'CH ' + msg.dev.ch}`;
-    $('proxBar').style.width = `${msg.dev.prox}%`;
+    if (prevId && prevId !== msg.dev.id) {
+      waveHistory.fill(0);
+      resetWaveTest();
+    }
     const up = Number(msg.dev.up_kbps || 0);
     waveHistory.push(up);
     if (waveHistory.length > 50) waveHistory.shift();
-    const sp = Number(msg.dev.spike || 0);
-    const sb = $('spikeBadge');
-    sb.textContent = sp >= 2.8 ? `${sp.toFixed(1)}× ${I18N[lang].spike}` : `${sp.toFixed(1)}× · ↑ ${up.toFixed(1)} KB/s`;
-    sb.className = 'badge ' + (sp >= 2.8 ? 'b-alert' : up >= 20 ? 'b-review' : 'b-ok');
+    renderLockPanel();
     drawWave();
-    maybeBeep(msg.dev.prox);
+    maybeBeep(Number(msg.dev.prox || 0));
   } else if (msg.type === 'event') {
-    if (msg.cmd === 'UNLOCK') {
+    const t = I18N[lang];
+    if (msg.cmd === 'TRUST') {
+      const n = Number(msg.added || 0);
+      showToast(n > 0 ? t.toastTrustAdded(n) : t.toastTrustNone, n > 0 ? 'ok' : 'info');
+    } else if (msg.cmd === 'CLEAR') {
+      showToast(t.toastClear, 'info');
+    } else if (msg.cmd === 'UNLOCK') {
       lockedDev = null;
-      $('lockPanel').classList.remove('active');
       waveHistory.fill(0);
-    } else if (msg.cmd === 'LOCK' && msg.ok) {
-      $('lockPanel').classList.add('active');
+      resetWaveTest();
+      renderLockPanel();
+    } else if (msg.cmd === 'LOCK' && !msg.ok) {
+      showToast(t.toastNoLock, 'warn');
     }
   }
 }
 
 async function sendCmd(cmd) {
+  const t = I18N[lang];
   if (demoTimer) {
-    if (cmd.startsWith('LOCK')) {
-      lockedDev = latestDevs[0] || null;
-      $('lockPanel').classList.add('active');
-    } else if (cmd === 'UNLOCK') {
+    if (cmd === 'UNLOCK') {
       lockedDev = null;
-      $('lockPanel').classList.remove('active');
+      waveHistory.fill(0);
+      resetWaveTest();
+      renderLockPanel();
+    } else if (cmd.startsWith('LOCK')) {
+      const arg = cmd.slice(5).trim();
+      let target = arg === 'AUTO'
+        ? (latestDevs.find(d => !d.trusted && d.tier === 'alert') || latestDevs.find(d => !d.trusted && d.tier === 'review') || latestDevs[0])
+        : latestDevs.find(d => d.id === arg);
+      if (!target) { showToast(t.toastNoLock, 'warn'); return; }
+      lockedDev = { ...target };
+      resetWaveTest();
+      renderLockPanel();
+      $('lockPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else if (cmd === 'TRUST') {
-      latestDevs.forEach(d => { if (d.rssi >= -48) { d.trusted = true; d.risk = 0; d.tier = 'background'; } });
-      renderList(latestDevs);
+      let added = 0;
+      latestDevs.forEach(d => {
+        if (!d.trusted && d.rssi >= -55) { d.trusted = true; d.risk = 0; d.tier = 'background'; added++; }
+      });
+      if (latestMsg) {
+        latestMsg.alert = latestDevs.filter(d => !d.trusted && d.tier === 'alert').length;
+        latestMsg.review = latestDevs.filter(d => !d.trusted && d.tier === 'review').length;
+        latestMsg.trusted = latestDevs.filter(d => d.trusted).length;
+      }
+      showToast(added > 0 ? t.toastTrustAdded(added) : t.toastTrustNone, added > 0 ? 'ok' : 'info');
+      renderHeroAndSubsystems();
+      renderLists();
+    } else if (cmd === 'CLEAR') {
+      seedDemo(demoScenario);
+      showToast(t.toastClear, 'info');
     }
     return;
   }
   if (!writer) return;
-  const data = new TextEncoder().encode(cmd + '\n');
-  await writer.write(data);
+  await writer.write(new TextEncoder().encode(cmd + '\n'));
 }
 
-$('btnTrust').onclick = () => sendCmd('TRUST');
-$('btnLockAuto').onclick = () => sendCmd('LOCK AUTO');
 $('btnUnlock').onclick = () => sendCmd('UNLOCK');
 
+// Audio sonar beep
+function toggleBeep() {
+  beepOn = !beepOn;
+  if (beepOn && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (beepOn && audioCtx.state === 'suspended') audioCtx.resume();
+  applyLang();
+}
+$('btnBeep').onclick = toggleBeep;
+$('btnLockBeep').onclick = toggleBeep;
+
+function maybeBeep(prox) {
+  if (!beepOn || !audioCtx) return;
+  const now = performance.now();
+  if (now < nextBeepAt) return;
+  nextBeepAt = now + Math.max(75, 700 - prox * 6.1);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 520 + prox * 11;
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.055);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.06);
+}
+
+// WebSerial connection
 async function connectSerial() {
   if (!('serial' in navigator)) {
-    alert(lang === 'zh' ? '请使用 Chrome 或 Edge 浏览器打开以启用 USB WebSerial。' : 'Please open in Chrome or Edge for WebSerial.');
+    showToast(I18N[lang].toastNoSerial, 'warn', 5000);
     return;
   }
   stopDemo();
@@ -371,8 +1346,11 @@ async function connectSerial() {
     await port.open({ baudRate: 115200 });
     writer = port.writable.getWriter();
     keepReading = true;
-    $('btnTrust').disabled = false;
-    $('btnLockAuto').disabled = false;
+    connCycles = 0;
+    latestMsg = null;
+    latestDevs = [];
+    lockedDev = null;
+    resetWaveTest();
     applyLang();
 
     const decoder = new TextDecoderStream();
@@ -406,83 +1384,204 @@ async function disconnectSerial() {
   try { if (port) { await port.close(); } } catch (_) {}
   port = reader = writer = null;
   lockedDev = null;
-  $('lockPanel').classList.remove('active');
-  $('btnTrust').disabled = true;
-  $('btnLockAuto').disabled = true;
+  connCycles = 0;
+  resetWaveTest();
   applyLang();
 }
 
 $('btnConnect').onclick = () => port ? disconnectSerial() : connectSerial();
 
-// WebAudio Geiger sonar beep
-$('btnBeep').onclick = () => {
-  beepOn = !beepOn;
-  if (beepOn && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (beepOn && audioCtx.state === 'suspended') audioCtx.resume();
-  applyLang();
-};
-
-function maybeBeep(prox) {
-  if (!beepOn || !audioCtx) return;
-  const now = performance.now();
-  if (now < nextBeepAt) return;
-  const interval = Math.max(75, 700 - prox * 6.1);
-  nextBeepAt = now + interval;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = 520 + prox * 11;
-  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.055);
-  osc.connect(gain); gain.connect(audioCtx.destination);
-  osc.start(); osc.stop(audioCtx.currentTime + 0.06);
+// Demo mode with 3 clear room scenarios
+function buildDemoDevs(sc, tick) {
+  const wave = (tick % 12) >= 7;
+  if (sc === 'safe') {
+    return [
+      {id:'11223344',oui:'50:C7:BF:**:**:88',band:'2.4G',ch:6,rssi:-77,peak:-74,prox:15,up_kbps:0.4,dn_kbps:18.2,spike:0.2,vendor:'TP-Link',cat:'router',ble:'none',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:110,hidden:false,trusted:false},
+      {id:'22334455',oui:'04:D9:F5:**:**:21',band:'5G',ch:36,rssi:-79,peak:-76,prox:11,up_kbps:0.2,dn_kbps:9.4,spike:0.1,vendor:'ASUS',cat:'router',ble:'none',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:92,hidden:false,trusted:false},
+      {id:'33445566',oui:'02:00:00:**:**:42',band:'BLE',ch:0,rssi:-58,peak:-55,prox:49,up_kbps:0,dn_kbps:0,spike:0,vendor:'Apple',cat:'personal',ble:'apple_safe',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:24,hidden:false,trusted:false}
+    ];
+  }
+  if (sc === 'review') {
+    return [
+      {id:'778899aa',oui:'02:00:00:**:**:55',band:'5G',ch:149,rssi:-51,peak:-49,prox:62,up_kbps:14.8,dn_kbps:1.2,spike:1.4,vendor:'Randomized',cat:'unknown',ble:'none',risk:48,tier:'review',reasons:(4|32|64),cycles:4+tick,pkts:210,hidden:true,trusted:false},
+      {id:'8899aabb',oui:'68:57:2D:**:**:19',band:'2.4G',ch:11,rssi:-54,peak:-52,prox:56,up_kbps:2.1,dn_kbps:0.5,spike:1.0,vendor:'Tuya',cat:'iot',ble:'none',risk:40,tier:'review',reasons:(2|64),cycles:4+tick,pkts:85,hidden:false,trusted:false},
+      {id:'11223344',oui:'50:C7:BF:**:**:88',band:'2.4G',ch:6,rssi:-76,peak:-74,prox:16,up_kbps:0.5,dn_kbps:14.2,spike:0.3,vendor:'TP-Link',cat:'router',ble:'none',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:110,hidden:false,trusted:false},
+      {id:'33445566',oui:'02:00:00:**:**:42',band:'BLE',ch:0,rssi:-57,peak:-55,prox:51,up_kbps:0,dn_kbps:0,spike:0,vendor:'Apple',cat:'personal',ble:'apple_safe',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:24,hidden:false,trusted:false}
+    ];
+  }
+  return [
+    {id:'a1b2c3d4',oui:'02:00:00:**:**:10',band:'5G',ch:149,rssi:-46,peak:-44,prox:71,up_kbps:wave?68.4:11.2,dn_kbps:2.1,spike:wave?4.3:1.1,vendor:'Randomized',cat:'unknown',ble:'none',risk:wave?88:72,tier:'alert',reasons:wave?(4|16|64|512):(4|16|64),cycles:5+tick,pkts:420,hidden:true,trusted:false},
+    {id:'e5f60718',oui:'02:00:00:**:**:AA',band:'BLE',ch:0,rssi:-53,peak:-51,prox:58,up_kbps:0,dn_kbps:0,spike:0,vendor:'Apple',cat:'personal',ble:'airtag_sep',risk:82,tier:'alert',reasons:(128|256|64),cycles:5+tick,pkts:18,hidden:false,trusted:false},
+    {id:'11223344',oui:'50:C7:BF:**:**:88',band:'2.4G',ch:6,rssi:-77,peak:-75,prox:15,up_kbps:0.4,dn_kbps:19.8,spike:0.2,vendor:'TP-Link',cat:'router',ble:'none',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:90,hidden:false,trusted:false},
+    {id:'22334455',oui:'04:D9:F5:**:**:21',band:'5G',ch:36,rssi:-81,peak:-78,prox:7,up_kbps:0.1,dn_kbps:6.4,spike:0.1,vendor:'ASUS',cat:'router',ble:'none',risk:0,tier:'background',reasons:0,cycles:6+tick,pkts:74,hidden:false,trusted:false}
+  ];
 }
 
-// Radar Canvas
+function seedDemo(sc) {
+  demoScenario = sc;
+  document.querySelectorAll('.demo-tab').forEach(el => {
+    el.classList.toggle('active', el.dataset.sc === sc);
+  });
+  const devs = buildDemoDevs(sc, demoTick);
+  handleMessage({
+    type: 'cycle', board: 'demo-sim', cycle: 4 + demoTick,
+    f24: 180 + demoTick * 18, f5: 420 + demoTick * 32, ble: 690 + demoTick * 24,
+    active: devs.length,
+    a24: devs.filter(d => d.band === '2.4G').length,
+    a5: devs.filter(d => d.band === '5G').length,
+    able: devs.filter(d => d.band === 'BLE').length,
+    review: devs.filter(d => d.tier === 'review').length,
+    alert: devs.filter(d => d.tier === 'alert').length,
+    trusted: 0, dropped: 0, devs
+  });
+}
+
+async function startDemo(sc = 'safe') {
+  if (port) await disconnectSerial();
+  stopDemo();
+  demoTick = 0;
+  lockedDev = null;
+  resetWaveTest();
+  $('demoStrip').classList.add('show');
+  seedDemo(sc);
+  demoTimer = setInterval(() => {
+    demoTick++;
+    const devs = buildDemoDevs(demoScenario, demoTick);
+    handleMessage({
+      type: 'cycle', board: 'demo-sim', cycle: 4 + demoTick,
+      f24: 180 + demoTick * 18, f5: 420 + demoTick * 32, ble: 690 + demoTick * 24,
+      active: devs.length,
+      a24: devs.filter(d => d.band === '2.4G').length,
+      a5: devs.filter(d => d.band === '5G').length,
+      able: devs.filter(d => d.band === 'BLE').length,
+      review: devs.filter(d => d.tier === 'review').length,
+      alert: devs.filter(d => d.tier === 'alert').length,
+      trusted: 0, dropped: 0, devs
+    });
+    if (lockedDev) {
+      const target = devs.find(x => x.id === lockedDev.id) || devs[0];
+      const waveUp = waveTest.active && (performance.now() - waveTest.startAt) > 3000;
+      const simulated = {
+        ...target,
+        prox: Math.round(56 + Math.sin(demoTick * 0.5) * 28),
+        rssi: Math.round(-76 + (56 + Math.sin(demoTick * 0.5) * 28) * 0.48),
+        up_kbps: waveUp && target.tier === 'alert' ? 66.2 : target.up_kbps,
+        spike: waveUp && target.tier === 'alert' ? 4.4 : target.spike,
+      };
+      handleMessage({ type: 'lock', dev: simulated });
+    }
+  }, 550);
+  applyLang();
+}
+
+function stopDemo() {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+  $('demoStrip').classList.remove('show');
+}
+
+$('btnDemo').onclick = () => {
+  if (demoTimer) {
+    stopDemo();
+    latestMsg = null;
+    latestDevs = [];
+    lockedDev = null;
+    resetWaveTest();
+    applyLang();
+  } else {
+    startDemo('alert');
+  }
+};
+
+document.querySelectorAll('.demo-tab').forEach(btn => {
+  btn.onclick = () => {
+    lockedDev = null;
+    resetWaveTest();
+    seedDemo(btn.dataset.sc);
+    renderLockPanel();
+  };
+});
+
+// Labeled 3-Ring Room Proximity Radar
 const rctx = $('radar').getContext('2d');
 function angleFromId(id) {
   const n = parseInt(id, 16) || 1;
   return ((n % 360) * Math.PI) / 180;
 }
 function drawRadar() {
-  const w = 420, h = 420, cx = 210, cy = 210, R = 186;
+  const t = I18N[lang];
+  const w = 380, h = 380, cx = 190, cy = 190, R = 166;
   rctx.clearRect(0, 0, w, h);
-  rctx.strokeStyle = 'rgba(54,217,255,0.18)';
-  rctx.lineWidth = 1;
+
+  // Subtle concentric rings
+  const ringColors = ['rgba(31,208,142,0.16)', 'rgba(56,189,248,0.15)', 'rgba(148,163,184,0.18)'];
   for (let i = 1; i <= 3; i++) {
+    rctx.strokeStyle = ringColors[i - 1];
+    rctx.lineWidth = i === 1 ? 1.2 : 1;
+    rctx.setLineDash(i === 3 ? [4, 5] : []);
     rctx.beginPath();
     rctx.arc(cx, cy, (R * i) / 3, 0, Math.PI * 2);
     rctx.stroke();
   }
-  rctx.beginPath(); rctx.moveTo(cx - R, cy); rctx.lineTo(cx + R, cy);
-  rctx.moveTo(cx, cy - R); rctx.lineTo(cx, cy + R); rctx.stroke();
+  rctx.setLineDash([]);
 
-  // Sweep wedge
-  sweepAngle = (sweepAngle + 0.032) % (Math.PI * 2);
-  const grad = rctx.createConicGradient(sweepAngle, cx, cy);
-  grad.addColorStop(0, 'rgba(54,217,255,0.28)');
-  grad.addColorStop(0.14, 'rgba(54,217,255,0.0)');
-  grad.addColorStop(1, 'rgba(54,217,255,0.0)');
-  rctx.fillStyle = grad;
-  rctx.beginPath(); rctx.arc(cx, cy, R, 0, Math.PI * 2); rctx.fill();
+  // Crosshair
+  rctx.strokeStyle = 'rgba(148,163,184,0.10)';
+  rctx.beginPath();
+  rctx.moveTo(cx - R, cy); rctx.lineTo(cx + R, cy);
+  rctx.moveTo(cx, cy - R); rctx.lineTo(cx, cy + R);
+  rctx.stroke();
 
-  // Blips
+  // Gentle sweep wedge when active
+  if (port || demoTimer) {
+    sweepAngle = (sweepAngle + 0.024) % (Math.PI * 2);
+    const grad = rctx.createConicGradient(sweepAngle, cx, cy);
+    grad.addColorStop(0, 'rgba(56,189,248,0.19)');
+    grad.addColorStop(0.14, 'rgba(56,189,248,0)');
+    grad.addColorStop(1, 'rgba(56,189,248,0)');
+    rctx.fillStyle = grad;
+    rctx.beginPath(); rctx.arc(cx, cy, R, 0, Math.PI * 2); rctx.fill();
+  }
+
+  // Ring labels directly on canvas
+  rctx.font = '600 11px -apple-system,"PingFang SC",sans-serif';
+  rctx.textAlign = 'center';
+  rctx.fillStyle = 'rgba(148,163,184,0.72)';
+  rctx.fillText(t.ringInner, cx, cy - R / 3 + 14);
+  rctx.fillText(t.ringMid, cx, cy - (R * 2) / 3 + 14);
+  rctx.fillText(t.ringOuter, cx, cy - R + 14);
+
+  // Device blips: dim background, pop review & alert
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.009);
   for (const d of latestDevs) {
     if (d.trusted) continue;
-    const dist = Math.max(0.12, Math.min(0.95, 1 - d.prox / 105));
+    const dist = Math.max(0.16, Math.min(0.95, 1 - Number(d.prox || 0) / 105));
     const a = angleFromId(d.id);
     const x = cx + Math.cos(a) * R * dist;
     const y = cy + Math.sin(a) * R * dist;
-    let col = d.band === '5G' ? '#36d9ff' : d.band === '2.4G' ? '#4c8dff' : '#b983ff';
-    if (d.tier === 'alert') col = '#ff4d5a';
-    else if (d.tier === 'review') col = '#ffbe3d';
-    const rad = d.tier === 'alert' ? 7 : d.tier === 'review' ? 6 : 4;
-    rctx.fillStyle = col;
-    rctx.shadowColor = col;
-    rctx.shadowBlur = d.tier === 'alert' ? 14 : 6;
-    rctx.beginPath(); rctx.arc(x, y, rad, 0, Math.PI * 2); rctx.fill();
-    rctx.shadowBlur = 0;
+    if (d.tier === 'alert') {
+      rctx.strokeStyle = `rgba(240,68,82,${0.3 + pulse * 0.45})`;
+      rctx.lineWidth = 2;
+      rctx.beginPath(); rctx.arc(x, y, 10 + pulse * 6, 0, Math.PI * 2); rctx.stroke();
+      rctx.fillStyle = '#F04452';
+      rctx.beginPath(); rctx.arc(x, y, 7.5, 0, Math.PI * 2); rctx.fill();
+    } else if (d.tier === 'review') {
+      rctx.strokeStyle = 'rgba(245,165,36,0.35)';
+      rctx.lineWidth = 1.5;
+      rctx.beginPath(); rctx.arc(x, y, 10, 0, Math.PI * 2); rctx.stroke();
+      rctx.fillStyle = '#F5A524';
+      rctx.beginPath(); rctx.arc(x, y, 6.2, 0, Math.PI * 2); rctx.fill();
+    } else {
+      rctx.fillStyle = 'rgba(148,163,184,0.36)';
+      rctx.beginPath(); rctx.arc(x, y, 3.6, 0, Math.PI * 2); rctx.fill();
+    }
   }
+
+  // Center Board Dot
+  rctx.fillStyle = '#38BDF8';
+  rctx.beginPath(); rctx.arc(cx, cy, 4.5, 0, Math.PI * 2); rctx.fill();
+  rctx.fillStyle = 'rgba(226,238,255,0.85)';
+  rctx.fillText(t.ringCenter, cx, cy + 17);
+
   requestAnimationFrame(drawRadar);
 }
 drawRadar();
@@ -493,7 +1592,7 @@ function drawWave() {
   const c = $('wave'), w = c.width, h = c.height;
   wctx.clearRect(0, 0, w, h);
   const maxV = Math.max(25, ...waveHistory) * 1.15;
-  wctx.strokeStyle = 'rgba(34,52,82,0.7)';
+  wctx.strokeStyle = 'rgba(36,50,68,0.85)';
   wctx.lineWidth = 1;
   wctx.beginPath(); wctx.moveTo(0, h - 18); wctx.lineTo(w, h - 18); wctx.stroke();
 
@@ -503,50 +1602,17 @@ function drawWave() {
     const y = h - 18 - (v / maxV) * (h - 28);
     if (i === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
   });
-  wctx.strokeStyle = '#36d9ff';
+  const peak = Math.max(...waveHistory);
+  wctx.strokeStyle = peak >= 28 ? '#F04452' : '#38BDF8';
   wctx.lineWidth = 2.5;
   wctx.stroke();
 
   wctx.lineTo(w, h - 18); wctx.lineTo(0, h - 18); wctx.closePath();
-  wctx.fillStyle = 'rgba(54,217,255,0.16)';
+  wctx.fillStyle = peak >= 28 ? 'rgba(240,68,82,0.16)' : 'rgba(56,189,248,0.15)';
   wctx.fill();
 }
 drawWave();
 
-// Simulation Demo Mode
-function stopDemo() {
-  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
-}
-$('btnDemo').onclick = async () => {
-  if (demoTimer) { stopDemo(); lockedDev = null; $('lockPanel').classList.remove('active'); applyLang(); return; }
-  await disconnectSerial();
-  $('btnTrust').disabled = false;
-  $('btnLockAuto').disabled = false;
-  demoTimer = setInterval(() => {
-    demoTick++;
-    const wave = demoTick % 14 > 9;
-    const devs = [
-      {id:"a1b2c3d4",oui:"02:00:00:**:**:10",band:"5G",ch:149,rssi:-46,peak:-44,prox:71,
-       up_kbps:wave?68.4:11.2,dn_kbps:2.1,spike:wave?4.3:1.1,vendor:"Randomized",cat:"unknown",
-       ble:"none",risk:wave?85:65,tier:"alert",reasons:wave?(4|16|64|512):(4|32|64),cycles:demoTick,pkts:420,hidden:true,trusted:false},
-      {id:"e5f60718",oui:"02:00:00:**:**:AA",band:"BLE",ch:0,rssi:-54,peak:-52,prox:56,
-       up_kbps:0,dn_kbps:0,spike:0,vendor:"Apple",cat:"personal",ble:"airtag_sep",
-       risk:demoTick>3?80:45,tier:demoTick>3?"alert":"review",reasons:demoTick>3?(128|256|64):(128|64),cycles:demoTick,pkts:18,hidden:false,trusted:false},
-      {id:"11223344",oui:"50:C7:BF:**:**:88",band:"2.4G",ch:6,rssi:-77,peak:-75,prox:15,
-       up_kbps:0.4,dn_kbps:19.8,spike:0.2,vendor:"TP-Link",cat:"router",ble:"none",
-       risk:0,tier:"background",reasons:0,cycles:demoTick,pkts:90,hidden:false,trusted:false}
-    ];
-    handleMessage({type:"cycle",board:"demo-sim",cycle:demoTick,f24:demoTick*420,f5:demoTick*260,ble:demoTick*45,
-                   active:3,review:demoTick>3?0:1,alert:demoTick>3?2:1,trusted:0,dropped:0,devs});
-    if (lockedDev) {
-      const target = devs.find(x => x.id === lockedDev.id) || devs[0];
-      target.prox = Math.round(52 + Math.sin(demoTick * 0.45) * 34);
-      target.rssi = Math.round(-85 + target.prox * 0.55);
-      handleMessage({type:"lock",dev:target});
-    }
-  }, 500);
-  applyLang();
-};
 applyLang();
 </script>
 </body>
