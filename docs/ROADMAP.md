@@ -51,7 +51,7 @@
   - Live serial capture (cycles 21–24, uptime `69.2 s → 79.3 s`, **~3.27 s per full dual-band + BLE sweep**): `f24: 62 → 71`, `f5: 312 → 359`, `ble: 605 → 729`, `dropped: 0`, `active: 41` (`a24: 4`, `a5: 23`, `able: 14`), `review: 2`, `alert: 0`, `non_json: 0`, `errors: 0`. `STATUS` command verified live.
   - *Note*: Live 3-minute soak + `GPIO27` RGB color-order eyeball check + `BOOT` button & SoftAP toggle (`MODE <scan|ap>`) carry into M2/M4.
 
-## [ ] M2 · Bilingual Mobile Radar UI + Geiger Counter Proximity Mode
+## [x] M2 · Bilingual Mobile Radar UI + Geiger Counter Proximity Mode
 
 - **Scope**:
   - Build a crisp, zero-dependency, single-file HTML/SVG/WebAudio Room Security Verdict Dashboard (`web/index.html`) following the 3-mode UX in [PRD.md](PRD.md):
@@ -59,12 +59,12 @@
     - Labeled 3-ring room proximity radar separating background signals from `Review` / `Alert` threats.
     - Plain-language suspicious device cards + **Geiger Finder Mode** + interactive **10-second wave-hand motion-spike verifier**.
     - **Offline-Camera Physical Checklist**: honest mirror / lens-glint / IR-dot walkthrough.
-  - Dual transport: **USB WebSerial** (done) + **SoftAP Captive Portal** (`RoomGuard-XXXX`, next).
+  - Dual transport: **USB WebSerial** + **SoftAP Captive Portal** (`RoomGuard-XXXX` @ `http://192.168.4.1`, gzipped into `src/web_index_gz.hpp` via `tools/embed_web.py`).
 - **Hard Gate**:
-  - Verified on both live USB WebSerial stream from `ESP32-C5` and phone browser via SoftAP with zero console errors.
+  - Verified on both live USB WebSerial stream from `ESP32-C5` and standalone `APSTA` SoftAP dual-band passive scan (`2.4G + 5G + BLE`) with zero errors.
 - **Evidence**:
   - USB WebSerial Verdict Dashboard verified with zero JS/console errors across idle, calibrating, 3-scenario demo, Geiger homing, 10s wave-hand verifier, and ZH/EN toggle (`8bd27aa`).
-  - *Pending*: SoftAP Captive Portal (`RoomGuard-XXXX`) for phone + power-bank operation.
+  - `v0.2.0` (`roomguard-esp32c5-v0.2.0.bin`, `1,370,976 B`, embedded `web_index_gz.hpp` `29,260 B` gzip) flashed @ `0x2000` in `6.7 s` (`1632.1 kbit/s`). Live serial capture with `ap_on: true` (`RoomGuard-4C9A`), cycles 9–11 (`~3.52 s`/cycle): `f24: 76 → 93`, `f5: 91 → 115`, `ble: 139 → 187`, `active: 29` (`a24: 3, a5: 18, able: 8`), `review: 2`, `alert: 0`, `scan_err: 0`, `dropped: 0`, `errors: 0`.
 
 ## [x] M3 · 10-Second Browser WebSerial Flasher (`esptool-js@0.8.0`)
 

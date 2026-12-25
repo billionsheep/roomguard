@@ -646,7 +646,7 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
     <div class="modal-field">
       <label for="flashSource" id="fmSourceLbl">选择固件版本</label>
       <select id="flashSource">
-        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.1.0（微雪 C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE）</option>
+        <option value="esp32c5" id="fmOptC5">ESP32-C5 双频旗舰固件 v0.2.0（支持手机 Wi-Fi 免 App 直连 + USB 双模式）</option>
         <option value="local" id="fmOptLocal">上传本地自定义 .bin 固件</option>
       </select>
     </div>
@@ -700,7 +700,7 @@ const I18N = {
   zh: {
     pageTitle: 'RoomGuard · 房间无线安全仪表盘',
     subtitle: '双频无线隐私体检仪 · 2.4G + 5G + 蓝牙防跟踪（100% 被动监听）',
-    connIdle: '未连接', connLive: '实时体检中', connDemo: '演示模式',
+    connIdle: '未连接', connLive: '实时体检中', connWifi: '手机 Wi-Fi 实时直连', connDemo: '演示模式',
     connect: '连接检测板 (USB)', disconnect: '断开连接',
     demo: '演示体验', demoStop: '退出演示',
     beepOn: '声呐音: 开', beepOff: '声呐音: 关',
@@ -715,13 +715,13 @@ const I18N = {
     glAlert: '高危预警', gsAlert: r => `风险指数 ${r}/100`,
     eyeIdle: '准备就绪',
     tIdle: '插上检测板，10 秒看懂房间无线安全',
-    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。',
+    dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号，直接给出人话结论。刷入 v0.2.0 后也可插充电宝，手机连热点 RoomGuard-XXXX 打开 192.168.4.1 免 App 体检。',
     ctaConnect: '连接 ESP32-C5 开始体检', ctaDemo: '点此先看三种状态演示', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
     flashBtn: '一键刷入固件 (10s)',
     fmTitle: '10 秒浏览器直刷固件 · 零开发环境',
     fmSub: '通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。',
     fmSourceLbl: '选择固件版本',
-    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.1.0（微雪 C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE）',
+    fmOptC5: 'ESP32-C5 双频旗舰固件 v0.2.0（支持手机 Wi-Fi 免 App 直连 + USB 双模式）',
     fmOptLocal: '上传本地自定义 .bin 固件',
     fmFileLbl: '选择本地 .bin 文件',
     fmOffsetLbl: '写入起始地址（偏移量）',
@@ -813,7 +813,7 @@ const I18N = {
   en: {
     pageTitle: 'RoomGuard · Room Privacy Verdict Dashboard',
     subtitle: 'Dual-Band Wireless Privacy Checker · 2.4G + 5G + BLE Tracker (100% Passive)',
-    connIdle: 'Disconnected', connLive: 'Live Scan', connDemo: 'Demo Mode',
+    connIdle: 'Disconnected', connLive: 'Live Scan', connWifi: 'Phone Wi-Fi Live', connDemo: 'Demo Mode',
     connect: 'Connect Board (USB)', disconnect: 'Disconnect',
     demo: 'Demo Mode', demoStop: 'Exit Demo',
     beepOn: 'Sonar: ON', beepOff: 'Sonar: OFF',
@@ -828,13 +828,13 @@ const I18N = {
     glAlert: 'High Alert', gsAlert: r => `Risk Index ${r}/100`,
     eyeIdle: 'Ready',
     tIdle: 'Plug in the board for a 10-second room safety verdict',
-    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict.',
+    dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels while filtering distant neighbors into a plain verdict. With v0.2.0, you can also run on a power bank and join Wi-Fi RoomGuard-XXXX (http://192.168.4.1) with zero app.',
     ctaConnect: 'Connect ESP32-C5 to Scan', ctaDemo: 'Preview All 3 States in Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
     flashBtn: '10s Flash Firmware',
     fmTitle: '10-Second Browser Flasher · Zero IDE Needed',
     fmSub: 'Writes the official 100% passive RoomGuard firmware directly over Chrome / Edge WebSerial.',
     fmSourceLbl: 'Select Firmware',
-    fmOptC5: 'ESP32-C5 Dual-Band v0.1.0 (Waveshare C5 / DevKitC-1 / XIAO C5 · 2.4G+5G+BLE)',
+    fmOptC5: 'ESP32-C5 Dual-Band v0.2.0 (Phone Wi-Fi No-App + USB Dual Mode)',
     fmOptLocal: 'Upload local custom .bin firmware',
     fmFileLbl: 'Choose local .bin file',
     fmOffsetLbl: 'Flash Offset Address',
@@ -927,6 +927,7 @@ const I18N = {
 
 let lang = 'zh';
 let port = null, reader = null, writer = null, keepReading = false;
+let wifiLive = false, wifiPollTimer = null, wifiPolling = false, lastWifiCycle = -1;
 let latestMsg = null, latestDevs = [], lockedDev = null;
 let connCycles = 0, sweepAngle = 0;
 let waveHistory = new Array(50).fill(0);
@@ -1041,7 +1042,7 @@ function updateSubPill(idPrefix, state, ic, name, status) {
 function renderHeroAndSubsystems() {
   const t = I18N[lang];
   const hero = $('heroCard');
-  const activeMode = port ? 'live' : (demoTimer ? 'demo' : 'idle');
+  const activeMode = (port || wifiLive) ? 'live' : (demoTimer ? 'demo' : 'idle');
 
   if (activeMode === 'idle' || !latestMsg) {
     hero.dataset.state = 'idle';
@@ -1157,7 +1158,7 @@ function renderLists() {
     suspects.some(d => d.tier === 'alert') ? 'b-alert' : (suspects.length > 0 ? 'b-review' : 'b-safe')
   );
 
-  if (!port && !demoTimer && !latestMsg) {
+  if (!port && !wifiLive && !demoTimer && !latestMsg) {
     $('attBody').innerHTML = `<div class="calm-empty idle">
       <div class="calm-ic">◎</div>
       <div><div class="calm-title">${t.emptyIdleTitle}</div><div class="calm-desc">${t.emptyIdleDesc}</div></div>
@@ -1348,7 +1349,14 @@ function applyLang() {
   $('btnBeep').textContent = beepOn ? t.beepOn : t.beepOff;
   $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
   const pill = $('connPill');
-  if (port) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connLive; }
+  $('btnConnect').style.display = wifiLive ? 'none' : '';
+  $('btnOpenFlash').style.display = wifiLive ? 'none' : '';
+  if (wifiLive) {
+    pill.className = 'conn-pill live';
+    $('connTxt').textContent = latestMsg?.ap_ssid
+      ? `${lang === 'zh' ? '手机直连' : 'Wi-Fi'} · ${latestMsg.ap_ssid}`
+      : t.connWifi;
+  } else if (port) { pill.className = 'conn-pill live'; $('connTxt').textContent = t.connLive; }
   else if (demoTimer) { pill.className = 'conn-pill demo'; $('connTxt').textContent = t.connDemo; }
   else { pill.className = 'conn-pill'; $('connTxt').textContent = t.connIdle; }
   $('demoHint').textContent = t.demoHint;
@@ -1403,12 +1411,23 @@ document.querySelectorAll('.lens-chk').forEach(el => el.addEventListener('change
 
 function handleMessage(msg) {
   if (msg.type === 'cycle') {
-    if (port && !demoTimer) connCycles++;
+    if ((port || wifiLive) && !demoTimer) {
+      if (!wifiLive || msg.cycle !== lastWifiCycle) {
+        connCycles++;
+        lastWifiCycle = msg.cycle;
+      }
+    }
     latestMsg = msg;
     latestDevs = msg.devs || [];
     renderHeroAndSubsystems();
     renderLists();
     renderProTelemetry();
+    if (wifiLive) {
+      const pill = $('connPill');
+      if (pill && msg.ap_ssid) {
+        $('connTxt').textContent = `${lang === 'zh' ? '手机直连' : 'Wi-Fi'} · ${msg.ap_ssid}`;
+      }
+    }
   } else if (msg.type === 'lock' && msg.dev) {
     const prevId = lockedDev?.id;
     lockedDev = msg.dev;
@@ -1477,17 +1496,45 @@ async function sendCmd(cmd) {
     }
     return;
   }
+  if (wifiLive) {
+    try {
+      const res = await fetch('/api/cmd', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: cmd,
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data === 'object') handleMessage(data);
+      }
+      scheduleWifiPoll(30);
+    } catch (_) {}
+    return;
+  }
   if (!writer) return;
   await writer.write(new TextEncoder().encode(cmd + '\n'));
 }
 
 $('btnUnlock').onclick = () => sendCmd('UNLOCK');
 
-// Audio sonar beep
+// Audio sonar beep (with immediate gesture chime for iOS Safari unlock)
 function toggleBeep() {
   beepOn = !beepOn;
   if (beepOn && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (beepOn && audioCtx.state === 'suspended') audioCtx.resume();
+  if (beepOn && audioCtx) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 660;
+      gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.045);
+    } catch (_) {}
+  }
   applyLang();
 }
 $('btnBeep').onclick = toggleBeep;
@@ -1706,7 +1753,7 @@ function drawRadar() {
   rctx.stroke();
 
   // Gentle sweep wedge when active
-  if (port || demoTimer) {
+  if (port || wifiLive || demoTimer) {
     sweepAngle = (sweepAngle + 0.024) % (Math.PI * 2);
     const grad = rctx.createConicGradient(sweepAngle, cx, cy);
     grad.addColorStop(0, 'rgba(56,189,248,0.19)');
@@ -1868,7 +1915,7 @@ $('btnFlashStart').onclick = async () => {
       import('./vendor/esptool-bundle.js'),
       localFile
         ? localFile.arrayBuffer()
-        : fetch('./firmware/roomguard-esp32c5-v0.1.0.bin').then(r => {
+        : fetch('./firmware/roomguard-esp32c5-v0.2.0.bin').then(r => {
             if (!r.ok) throw new Error('Firmware download failed (HTTP ' + r.status + ')');
             return r.arrayBuffer();
           })
@@ -1937,7 +1984,50 @@ $('btnFlashStart').onclick = async () => {
   }
 };
 
+// Phone Wi-Fi HTTP Live Transport (when served from SoftAP 192.168.4.1 or ?wifi=1)
+function scheduleWifiPoll(delayMs) {
+  clearTimeout(wifiPollTimer);
+  if (!wifiLive || demoTimer) return;
+  wifiPollTimer = setTimeout(pollWifiState, delayMs);
+}
+async function pollWifiState() {
+  if (!wifiLive || demoTimer || wifiPolling) return;
+  wifiPolling = true;
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && typeof data === 'object') {
+        handleMessage(data);
+        if (data.lock_dev) {
+          handleMessage({ type: 'lock', dev: data.lock_dev });
+        } else if (data.lock_dev === null && lockedDev) {
+          lockedDev = null;
+          waveHistory.fill(0);
+          resetWaveTest();
+          renderLockPanel();
+        }
+      }
+    }
+  } catch (_) {
+    // Brief radio channel-hop window; retry smoothly on next tick.
+  } finally {
+    wifiPolling = false;
+    scheduleWifiPoll(lockedDev ? 240 : 950);
+  }
+}
+function startWifiLive() {
+  wifiLive = true;
+  connCycles = 0;
+  lastWifiCycle = -1;
+  applyLang();
+  pollWifiState();
+}
+
 applyLang();
+if (location.hostname === '192.168.4.1' || new URLSearchParams(location.search).get('wifi') === '1') {
+  startWifiLive();
+}
 </script>
 
 </body>

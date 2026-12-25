@@ -6,9 +6,11 @@ idf_component_register(
         esp_driver_rmt
         esp_driver_usb_serial_jtag
         esp_event
+        esp_http_server
         esp_netif
         esp_timer
         esp_wifi
+        lwip
         nvs_flash
         bt
 )

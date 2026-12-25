@@ -16,7 +16,9 @@
 用 **Chrome 或 Edge** 打开 **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)**：
 
 - **暂时没买板子？** 点击 **「演示体验」**，一键切换 **`安全房间`** / **`2个待复核`** / **`高危偷拍+追踪器`** 三种状态，提前体验盖革声呐定位与 10 秒挥手测流向导。
-- **手头已有 `ESP32-C5` 开发板？** 点击 **「一键刷入固件 (10s)」**（基于 [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js)，无需装 Arduino / PlatformIO / 终端），刷完直接点 **「连接检测板 (USB)」** 开始体检。
+- **手头已有 `ESP32-C5` 开发板？** 点击 **「一键刷入固件 (10s)」**（基于 [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js)，无需装 Arduino / PlatformIO / 终端）。刷入 **`v0.2.0`** 后支持两种模式：
+  - **电脑 USB 模式**：刷完直接点 **「连接检测板 (USB)」** 开始体检。
+  - **手机免装 App 模式（酒店 / 差旅首选）**：拔掉电脑插充电宝，手机连热点 **`RoomGuard-XXXX`**，自动弹出或打开 **`http://192.168.4.1`** 即可看雷达、开声呐寻物！
 
 ## 为什么和现有防偷拍仪 / 黑客脚本不一样？
 
@@ -31,11 +33,11 @@
 
 ## 真机实测表现（微雪 `ESP32-C5-WIFI6-KIT`）
 
-已在真实 **微雪（Waveshare）`ESP32-C5-WIFI6-KIT`（`N32R8`，`rev v1.2`，32 MB Flash / 8 MB PSRAM）** 上完成合并发布版固件（`roomguard-esp32c5-v0.1.0.bin`，`1,235,664` 字节，偏移 `0x2000`，烧录仅 **6.1 秒**）验证：
+已在真实 **微雪（Waveshare）`ESP32-C5-WIFI6-KIT`（`N32R8`，`rev v1.2`，32 MB Flash / 8 MB PSRAM）** 上完成 `v0.2.0` 合并发布版固件（`roomguard-esp32c5-v0.2.0.bin`，`1,370,976` 字节，偏移 `0x2000`，烧录仅 **`6.7 秒`**）验证：
 
-- **单轮全频段巡航（`2.4G ch 1–13 → 5G ch 36–165 → BLE 5`）**：**约 `3.26 秒`**
-- **稳定性**：零 panic、零看门狗复位、`dropped: 0`、`errors: 0`
-- **双频真实收包**：同一房间稳定捕获 `2.4 GHz` 帧、**`5 GHz` 帧** 与 `BLE 5` 广播，普通环境下自动过滤隔壁弱信号，仅少量异常进入 `review`（待复核），不会满屏乱报警。
+- **开启手机热点（`APSTA`）时的全频段巡航（`RoomGuard-XXXX` + `2.4G ch 1–13` + `5G ch 36–64, 149–165` 被动扫描 + `BLE 5`）**：**约 `3.52 秒`/轮**
+- **稳定性**：零 panic、零看门狗复位、`scan_err: 0`、`dropped: 0`、`errors: 0`
+- **双频真机实证**：同一时间既托管 `29 KB` gzip 安全仪表盘网页，又稳定捕获真实 `2.4 GHz` 帧、**`5 GHz` 帧**（活跃 `17–18` 台 5G 设备）与 `BLE 5` 广播（活跃 `8` 台），并自动过滤自身热点与已连接手机的流量。
 
 ## 四重降噪与「挥手验真」
 
@@ -74,15 +76,14 @@ clang++ -std=c++17 -Wall -Wextra -Werror \
 pio run -e waveshare_esp32c5
 ```
 
-已编译好的发布版合并固件（`roomguard-esp32c5-v0.1.0.bin`，偏移 **`0x2000`**）及 `SHA256SUMS.txt` 可在 **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.1.0)** 下载。
+已编译好的发布版合并固件（`roomguard-esp32c5-v0.2.0.bin`，偏移 **`0x2000`**）及 `SHA256SUMS.txt` 可在 **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.2.0)** 下载。
 
 ## 路线图
 
 - [x] **M0** · 纯 C++17 检测内核 `lib/rg_core` 与宿主机单元测试
 - [x] **M1** · 微雪 `ESP32-C5` 分时双频 + BLE 真实被动监听固件
-- [x] **M2（前半）** · 240° 房间安全结论仪表盘 + 10 秒挥手验真向导（USB WebSerial）
+- [x] **M2** · 240° 房间安全结论仪表盘 + 10 秒挥手验真向导（USB WebSerial **+ `RoomGuard-XXXX` 手机热点免装 App 门户**）
 - [x] **M3** · 浏览器 10 秒一键直刷固件（`esptool-js@0.8.0`）+ GitHub Pages 自动部署
-- [ ] **M2（后半）** · 充电宝独立供电 + 手机连 `RoomGuard-XXXX` 热点免装 App 看仪表盘
 - [ ] **M4** · 受控实测准确率与误报率标定（30 分钟稳定性长跑）
 - [ ] **M5** · 酒店实拍 12 秒演示视频与外壳/BOM 社区扩展
 

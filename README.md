@@ -16,7 +16,9 @@
 Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)** in Chrome or Edge:
 
 - **No hardware yet?** Click **Demo Mode** to switch across *Safe Room*, *2 To Review*, and *High Alert (Camera + AirTag)* and test the Geiger proximity meter + 10-second wave-hand verifier.
-- **Have an `ESP32-C5` board?** Click **10s Flash Firmware** (powered by [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js) — zero IDE, zero terminal, zero drivers), then click **Connect Board (USB)** to scan live.
+- **Have an `ESP32-C5` board?** Click **10s Flash Firmware** (powered by [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js) — zero IDE, zero terminal, zero drivers). After flashing **`v0.2.0`**, either:
+  - **Desktop USB Mode**: click **Connect Board (USB)** right in the same browser tab.
+  - **Phone No-App Mode (Travel / Hotel)**: unplug from laptop, plug into any power bank, join Wi-Fi **`RoomGuard-XXXX`** on iPhone/Android, and open **`http://192.168.4.1`** (Captive Portal auto-opens on most phones)!
 
 ## Why RoomGuard?
 
@@ -31,11 +33,11 @@ Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.i
 
 ## Bench-Verified Hardware Metrics
 
-Tested on real **Waveshare `ESP32-C5-WIFI6-KIT` (`N32R8`, `ESP32-C5 rev v1.2`, 32 MB Flash / 8 MB PSRAM)** over USB-Serial/JTAG using the single merged release image (`roomguard-esp32c5-v0.1.0.bin`, `1,235,664` bytes @ `0x2000`, flashed in ~6.1s @ 1632 kbit/s):
+Tested on real **Waveshare `ESP32-C5-WIFI6-KIT` (`N32R8`, `ESP32-C5 rev v1.2`, 32 MB Flash / 8 MB PSRAM)** over USB-Serial/JTAG using the single merged release image (`roomguard-esp32c5-v0.2.0.bin`, `1,370,976` bytes @ `0x2000`, flashed in `6.7s` @ `1632 kbit/s`):
 
-- **Full time-division sweep cycle (`2.4 GHz ch 1–13 → 5 GHz ch 36–165 → BLE 5`)**: **`~3.26 s`**
-- **Stability**: Zero panics, zero watchdog resets, `dropped: 0`, `errors: 0`
-- **Live dual-band proof**: Successfully receives real `2.4 GHz` frames, **`5 GHz` frames**, and passive `BLE 5` advertisements in the same room while filtering distant neighbors into a calm verdict (`review: 0–2`, `alert: 0` in ordinary rooms).
+- **Full `APSTA` dual-band sweep (`RoomGuard-XXXX` hotspot ON + `2.4 GHz ch 1–13` + `5 GHz ch 36–64, 149–165` passive scan + `BLE 5`)**: **`~3.52 s`**
+- **Stability**: Zero panics, zero watchdog resets, `scan_err: 0`, `dropped: 0`, `errors: 0`
+- **Live dual-band proof**: Simultaneously serves the `29 KB` gzipped dashboard over `RoomGuard-XXXX` (`http://192.168.4.1`) while capturing real `2.4 GHz` frames, **`5 GHz` frames** (`17–18` active `5 GHz` devices), and passive `BLE 5` advertisements (`8` active devices). Self-traffic and connected phone frames are excluded automatically.
 
 ## How Noise & False Positives Are Eliminated
 
@@ -80,15 +82,14 @@ clang++ -std=c++17 -Wall -Wextra -Werror \
 pio run -e waveshare_esp32c5
 ```
 
-Prebuilt merged firmware (`roomguard-esp32c5-v0.1.0.bin`, flash offset **`0x2000`**) + `SHA256SUMS.txt` are published under **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.1.0)**.
+Prebuilt merged firmware (`roomguard-esp32c5-v0.2.0.bin`, flash offset **`0x2000`**) + `SHA256SUMS.txt` are published under **[Releases](https://github.com/billionsheep/roomguard/releases/tag/v0.2.0)**.
 
 ## Roadmap
 
 - [x] **M0** · Pure C++17 detection engine (`lib/rg_core`) & host unit tests
 - [x] **M1** · Live dual-band `ESP32-C5` passive radar firmware (`2.4G → 5G → BLE`)
-- [x] **M2 (Part 1)** · Plain-language 240° Room Security Verdict Dashboard + 10s wave-hand verifier (USB WebSerial)
+- [x] **M2** · Plain-language 240° Room Security Verdict Dashboard + 10s wave-hand verifier (USB WebSerial **+ standalone `RoomGuard-XXXX` phone SoftAP portal**)
 - [x] **M3** · 10-second browser WebSerial firmware flasher (`esptool-js@0.8.0`) + GitHub Pages & Release pipeline
-- [ ] **M2 (Part 2)** · Standalone SoftAP captive portal (`RoomGuard-XXXX`) for phone + power-bank scanning
 - [ ] **M4** · Controlled real-room accuracy & false-positive calibration (30-min soak test)
 - [ ] **M5** · Handheld hotel-room demo & community BOM / 3D case contributions
 

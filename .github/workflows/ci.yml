@@ -27,8 +27,9 @@ jobs:
             -o /tmp/test_rg_core
           /tmp/test_rg_core
 
-      - name: Validate web/index.html JavaScript syntax
+      - name: Validate web/index.html JavaScript syntax & embedded header
         run: |
+          python3 tools/embed_web.py --check
           python3 -c '
           import re, pathlib
           html = pathlib.Path("web/index.html").read_text(encoding="utf-8")

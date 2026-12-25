@@ -161,6 +161,8 @@ public:
     void begin_cycle();
     void ingest_wifi(const uint8_t* payload, size_t cap_len, uint32_t sig_len,
                      Band band, uint8_t channel, int8_t rssi, uint32_t now_ms);
+    void ingest_ap_scan(const uint8_t bssid[6], const char* ssid,
+                        Band band, uint8_t channel, int8_t rssi, uint32_t now_ms);
     void ingest_ble(const uint8_t mac[6], const uint8_t* adv, size_t len,
                     int8_t rssi, uint32_t now_ms);
     void tick(uint32_t now_ms, uint32_t window_ms = 1000);

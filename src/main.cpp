@@ -1,7 +1,9 @@
 #include "rg_core.hpp"
+#include "web_index_gz.hpp"
 
 #include <atomic>
 #include <cmath>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -12,7 +14,9 @@
 #include "driver/rmt_tx.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_event.h"
+#include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -22,6 +26,8 @@
 #include "freertos/task.h"
 #include "host/ble_gap.h"
 #include "host/ble_hs.h"
+#include "lwip/inet.h"
+#include "lwip/sockets.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "nvs_flash.h"
@@ -42,9 +48,14 @@
 #define RG_BOARD_NAME "waveshare_esp32c5"
 #endif
 
+#define RG_FW_VERSION "0.2.0"
+
 static constexpr const char* kTag = "roomguard";
 static constexpr size_t kCaptureSnapLen = 96;
 static constexpr size_t kRxQueueDepth = 64;
+static constexpr uint8_t kSoftApChannel = 6;
+static constexpr size_t kMaxTrackedClients = 4;
+static constexpr size_t kStateJsonCap = 10240;
 
 static constexpr uint8_t kChannels24G[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
 #if RG_HAS_5GHZ
@@ -71,16 +82,32 @@ struct RxEvent {
 // Shared state
 static rg::RadarEngine g_engine;
 static SemaphoreHandle_t g_engine_mtx = nullptr;
+static SemaphoreHandle_t g_json_mtx = nullptr;
 static QueueHandle_t g_rx_queue = nullptr;
+static char g_state_json[kStateJsonCap] = "{}";
+
+static uint8_t g_own_ap_mac[6] = {0};
+static uint8_t g_own_sta_mac[6] = {0};
+static char g_ap_ssid[24] = "RoomGuard-0000";
+static std::atomic<bool> g_ap_enabled{true};
+static std::atomic<bool> g_ap_mode_dirty{false};
+static std::atomic<uint8_t> g_ap_clients{0};
+static std::atomic<bool> g_ap_client_used[kMaxTrackedClients];
+static volatile uint8_t g_ap_client_macs[kMaxTrackedClients][6] = {};
+static httpd_handle_t g_httpd = nullptr;
+static volatile bool g_dns_running = false;
+static TaskHandle_t g_dns_task = nullptr;
 
 static std::atomic<bool> g_ble_synced{false};
 static std::atomic<uint8_t> g_ble_addr_type{BLE_OWN_ADDR_PUBLIC};
 static std::atomic<bool> g_ble_active{false};
 static std::atomic<uint8_t> g_cur_band{static_cast<uint8_t>(rg::Band::Wifi24G)};
-static std::atomic<uint8_t> g_cur_channel{1};
+static std::atomic<uint8_t> g_cur_channel{kSoftApChannel};
 static std::atomic<bool> g_paused{false};
 static std::atomic<uint32_t> g_trust_flash_until_ms{0};
 static std::atomic<uint32_t> g_dropped_events{0};
+static std::atomic<uint32_t> g_scan_errors{0};
+static std::atomic<int32_t> g_last_scan_err{0};
 static std::atomic<uint8_t> g_led_mode{static_cast<uint8_t>(rg::LedMode::ScanCyan)};
 static std::atomic<uint8_t> g_led_prox{0};
 static std::atomic<bool> g_btn_short_pending{false};
@@ -89,6 +116,63 @@ static std::atomic<uint32_t> g_lock_update_seq{0};
 
 static inline uint32_t now_ms() {
     return static_cast<uint32_t>(esp_timer_get_time() / 1000ULL);
+}
+
+static inline bool IRAM_ATTR mac_eq_raw(const uint8_t* a, const uint8_t* b) {
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] &&
+           a[3] == b[3] && a[4] == b[4] && a[5] == b[5];
+}
+
+static inline bool IRAM_ATTR is_self_or_client_mac(const uint8_t* mac) {
+    if (mac_eq_raw(mac, g_own_ap_mac) || mac_eq_raw(mac, g_own_sta_mac)) {
+        return true;
+    }
+    for (size_t i = 0; i < kMaxTrackedClients; ++i) {
+        if (g_ap_client_used[i].load(std::memory_order_relaxed)) {
+            const uint8_t* cm = const_cast<const uint8_t*>(g_ap_client_macs[i]);
+            if (mac_eq_raw(mac, cm)) return true;
+        }
+    }
+    return false;
+}
+
+static void add_ap_client(const uint8_t mac[6]) {
+    for (size_t i = 0; i < kMaxTrackedClients; ++i) {
+        if (g_ap_client_used[i].load() &&
+            mac_eq_raw(mac, const_cast<const uint8_t*>(g_ap_client_macs[i]))) {
+            return;
+        }
+    }
+    for (size_t i = 0; i < kMaxTrackedClients; ++i) {
+        if (!g_ap_client_used[i].load()) {
+            for (int j = 0; j < 6; ++j) g_ap_client_macs[i][j] = mac[j];
+            g_ap_client_used[i].store(true);
+            break;
+        }
+    }
+}
+
+static void remove_ap_client(const uint8_t mac[6]) {
+    for (size_t i = 0; i < kMaxTrackedClients; ++i) {
+        if (g_ap_client_used[i].load() &&
+            mac_eq_raw(mac, const_cast<const uint8_t*>(g_ap_client_macs[i]))) {
+            g_ap_client_used[i].store(false);
+        }
+    }
+}
+
+static void wifi_event_handler(void*, esp_event_base_t base, int32_t event_id, void* event_data) {
+    if (base != WIFI_EVENT || !event_data) return;
+    if (event_id == WIFI_EVENT_AP_STACONNECTED) {
+        const auto* e = static_cast<const wifi_event_ap_staconnected_t*>(event_data);
+        add_ap_client(e->mac);
+        g_ap_clients.fetch_add(1);
+    } else if (event_id == WIFI_EVENT_AP_STADISCONNECTED) {
+        const auto* e = static_cast<const wifi_event_ap_stadisconnected_t*>(event_data);
+        remove_ap_client(e->mac);
+        uint8_t cur = g_ap_clients.load();
+        if (cur > 0) g_ap_clients.store(static_cast<uint8_t>(cur - 1));
+    }
 }
 
 // ---------- WS2812B RGB Driver on GPIO27 (RMT) ----------
@@ -120,7 +204,6 @@ struct Ws2812 {
 
     void show(uint8_t r, uint8_t g, uint8_t b) {
         if (!chan || !enc) return;
-        // Standard WS2812B GRB wire order
         const uint32_t grb = (static_cast<uint32_t>(g) << 16) |
                              (static_cast<uint32_t>(r) << 8) |
                              static_cast<uint32_t>(b);
@@ -128,20 +211,20 @@ struct Ws2812 {
             const bool bit = ((grb >> (23 - i)) & 1u) != 0;
             rmt_symbol_word_t w = {};
             if (bit) {
-                w.duration0 = 9;  // 900 ns high
+                w.duration0 = 9;
                 w.level0 = 1;
-                w.duration1 = 3;  // 300 ns low
+                w.duration1 = 3;
                 w.level1 = 0;
             } else {
-                w.duration0 = 3;  // 300 ns high
+                w.duration0 = 3;
                 w.level0 = 1;
-                w.duration1 = 9;  // 900 ns low
+                w.duration1 = 9;
                 w.level1 = 0;
             }
             symbols[i] = w;
         }
         rmt_symbol_word_t rst = {};
-        rst.duration0 = 400;  // 80 us reset low
+        rst.duration0 = 400;
         rst.level0 = 0;
         rst.duration1 = 400;
         rst.level1 = 0;
@@ -158,7 +241,6 @@ struct Ws2812 {
 static Ws2812 g_led;
 
 static void led_task(void*) {
-    // Brief boot self-test so user immediately sees RGB working on GPIO27.
     g_led.show(28, 0, 0);
     vTaskDelay(pdMS_TO_TICKS(150));
     g_led.show(0, 28, 0);
@@ -201,7 +283,6 @@ static void led_task(void*) {
                 break;
             }
             case rg::LedMode::FinderLock: {
-                // Geiger flash rate scales from 1.5 Hz (prox 0) to 14 Hz (prox 100).
                 const uint8_t prox = g_led_prox.load();
                 const uint32_t period_ms = static_cast<uint32_t>(660.0f - (prox / 100.0f) * 588.0f);
                 const uint32_t half = period_ms > 20 ? (period_ms / 2) : 10;
@@ -254,23 +335,39 @@ static void button_task(void*) {
     }
 }
 
-// ---------- Wi-Fi Promiscuous Callback (Passive Only) ----------
+// ---------- Wi-Fi Promiscuous Callback (Passive Only + Self-Filter) ----------
 static void IRAM_ATTR wifi_sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t) {
     if (!buf || !g_rx_queue) return;
     const auto* pkt = static_cast<const wifi_promiscuous_pkt_t*>(buf);
     const auto& ctrl = pkt->rx_ctrl;
     if (ctrl.sig_len < 24) return;
 
+    const uint8_t* p = pkt->payload;
+    if (is_self_or_client_mac(p + 4) ||
+        is_self_or_client_mac(p + 10) ||
+        is_self_or_client_mac(p + 16)) {
+        return;
+    }
+
     RxEvent ev = {};
     ev.kind = EventKind::Wifi;
-    ev.band = static_cast<rg::Band>(g_cur_band.load());
-    ev.channel = g_cur_channel.load();
+    const uint8_t pkt_ch = static_cast<uint8_t>(ctrl.channel);
+    if (pkt_ch >= 36) {
+        ev.band = rg::Band::Wifi5G;
+        ev.channel = pkt_ch;
+    } else if (pkt_ch >= 1 && pkt_ch <= 14) {
+        ev.band = rg::Band::Wifi24G;
+        ev.channel = pkt_ch;
+    } else {
+        ev.band = static_cast<rg::Band>(g_cur_band.load());
+        ev.channel = g_cur_channel.load();
+    }
     ev.rssi = ctrl.rssi;
     ev.sig_len = ctrl.sig_len;
     ev.ts_ms = now_ms();
     const size_t copy_n = ctrl.sig_len < kCaptureSnapLen ? ctrl.sig_len : kCaptureSnapLen;
     ev.cap_len = static_cast<uint16_t>(copy_n);
-    std::memcpy(ev.data, pkt->payload, copy_n);
+    std::memcpy(ev.data, p, copy_n);
 
     if (xQueueSend(g_rx_queue, &ev, 0) != pdTRUE) {
         g_dropped_events.fetch_add(1, std::memory_order_relaxed);
@@ -289,7 +386,6 @@ static int ble_gap_event_cb(struct ble_gap_event* event, void*) {
     ev.channel = 0;
     ev.rssi = d.rssi;
     ev.ts_ms = now_ms();
-    // NimBLE stores addr LSB-first; reverse to canonical MSB-first.
     for (int i = 0; i < 6; ++i) {
         ev.mac[i] = d.addr.val[5 - i];
     }
@@ -322,10 +418,10 @@ static void ble_start_passive(uint32_t duration_ms) {
     if (!g_ble_synced.load() || g_ble_active.load()) return;
     struct ble_gap_disc_params params = {};
     params.passive = 1;            // STRICTLY passive — zero SCAN_REQ transmissions
-    params.filter_duplicates = 0;  // Keep RSSI samples fresh for Geiger proximity
+    params.filter_duplicates = 0;
     params.limited = 0;
-    params.itvl = 0x50;            // 50 ms
-    params.window = 0x50;          // 50 ms
+    params.itvl = 0x50;
+    params.window = 0x50;
     const int rc = ble_gap_disc(g_ble_addr_type.load(),
                                 static_cast<int32_t>(duration_ms),
                                 &params, ble_gap_event_cb, nullptr);
@@ -359,13 +455,24 @@ static void analyzer_task(void*) {
     }
 }
 
-// ---------- Privacy-Safe JSON Telemetry ----------
-// Masks middle MAC octets so live screen recordings never leak neighbor PII.
-static void print_device_json(const rg::DeviceEntry& d) {
+// ---------- Privacy-Safe JSON Formatting ----------
+static size_t append_fmt(char* dst, size_t cap, size_t pos, const char* fmt, ...) {
+    if (pos >= cap) return cap > 0 ? cap - 1 : 0;
+    va_list args;
+    va_start(args, fmt);
+    const int w = std::vsnprintf(dst + pos, cap - pos, fmt, args);
+    va_end(args);
+    if (w <= 0) return pos;
+    if (pos + static_cast<size_t>(w) >= cap) return cap - 1;
+    return pos + static_cast<size_t>(w);
+}
+
+static size_t format_device_json(char* dst, size_t cap, size_t pos, const rg::DeviceEntry& d) {
     const uint32_t up_kbps_x10 = d.uplink_bps / 100u;
     const uint32_t dn_kbps_x10 = d.downlink_bps / 100u;
     const uint8_t prox = rg::rssi_to_proximity(d.ema_rssi);
-    std::printf(
+    return append_fmt(
+        dst, cap, pos,
         "{\"id\":\"%08lx\",\"oui\":\"%02X:%02X:%02X:**:**:%02X\",\"band\":\"%s\","
         "\"ch\":%u,\"rssi\":%d,\"peak\":%d,\"prox\":%u,"
         "\"up_kbps\":%lu.%lu,\"dn_kbps\":%lu.%lu,\"spike\":%.2f,"
@@ -396,29 +503,50 @@ static void print_device_json(const rg::DeviceEntry& d) {
         d.trusted ? "true" : "false");
 }
 
-static void emit_cycle_json() {
+static void refresh_state_json(bool emit_serial, uint32_t tick_window_ms = 1200) {
     const uint32_t t = now_ms();
+    static char tmp[kStateJsonCap];
+    size_t pos = 0;
+
     if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(100)) != pdTRUE) return;
-    g_engine.tick(t, 1200);
+    if (tick_window_ms > 0) {
+        g_engine.tick(t, tick_window_ms);
+    }
     const rg::EngineStats s = g_engine.stats(t, 60000);
     const rg::DeviceEntry* top[18];
     const size_t n = g_engine.get_top_devices(top, 18, t, 60000);
     const rg::LedMode mode = g_engine.recommended_led_mode();
     g_led_mode.store(static_cast<uint8_t>(mode));
 
-    std::printf(
-        "{\"type\":\"cycle\",\"board\":\"%s\",\"has5g\":%s,\"cycle\":%lu,\"ts\":%lu,"
+    const rg::LockTarget lt = g_engine.lock_target();
+    const rg::DeviceEntry* locked = lt.active ? g_engine.locked_entry() : nullptr;
+    if (locked) {
+        g_led_prox.store(rg::rssi_to_proximity(locked->ema_rssi));
+    }
+
+    pos = append_fmt(
+        tmp, sizeof(tmp), pos,
+        "{\"type\":\"cycle\",\"ver\":\"%s\",\"board\":\"%s\",\"has5g\":%s,"
+        "\"ap_on\":%s,\"ap_ssid\":\"%s\",\"ap_clients\":%u,"
+        "\"cycle\":%lu,\"ts\":%lu,"
         "\"f24\":%lu,\"f5\":%lu,\"ble\":%lu,\"dropped\":%lu,"
+        "\"scan_err\":%ld,\"scan_err_cnt\":%lu,"
         "\"active\":%lu,\"a24\":%lu,\"a5\":%lu,\"able\":%lu,"
         "\"review\":%lu,\"alert\":%lu,\"trusted\":%lu,\"devs\":[",
+        RG_FW_VERSION,
         RG_BOARD_NAME,
         RG_HAS_5GHZ ? "true" : "false",
+        g_ap_enabled.load() ? "true" : "false",
+        g_ap_ssid,
+        static_cast<unsigned>(g_ap_clients.load()),
         static_cast<unsigned long>(s.cycle),
         static_cast<unsigned long>(t),
         static_cast<unsigned long>(s.total_wifi_24g_frames),
         static_cast<unsigned long>(s.total_wifi_5g_frames),
         static_cast<unsigned long>(s.total_ble_advs),
         static_cast<unsigned long>(g_dropped_events.load()),
+        static_cast<long>(g_last_scan_err.load()),
+        static_cast<unsigned long>(g_scan_errors.load()),
         static_cast<unsigned long>(s.active_devices),
         static_cast<unsigned long>(s.active_24g),
         static_cast<unsigned long>(s.active_5g),
@@ -427,43 +555,78 @@ static void emit_cycle_json() {
         static_cast<unsigned long>(s.alert_count),
         static_cast<unsigned long>(s.trusted_count));
     for (size_t i = 0; i < n; ++i) {
-        if (i > 0) std::putchar(',');
-        print_device_json(*top[i]);
+        if (i > 0) pos = append_fmt(tmp, sizeof(tmp), pos, ",");
+        pos = format_device_json(tmp, sizeof(tmp), pos, *top[i]);
     }
-    std::printf("]}\n");
-    std::fflush(stdout);
+    pos = append_fmt(tmp, sizeof(tmp), pos, "],\"lock_dev\":");
+    if (locked) {
+        pos = format_device_json(tmp, sizeof(tmp), pos, *locked);
+    } else {
+        pos = append_fmt(tmp, sizeof(tmp), pos, "null");
+    }
+    pos = append_fmt(tmp, sizeof(tmp), pos, "}");
     xSemaphoreGive(g_engine_mtx);
+
+    if (g_json_mtx && xSemaphoreTake(g_json_mtx, pdMS_TO_TICKS(50)) == pdTRUE) {
+        std::memcpy(g_state_json, tmp, pos + 1);
+        xSemaphoreGive(g_json_mtx);
+    }
+
+    if (emit_serial) {
+        std::fwrite(tmp, 1, pos, stdout);
+        std::putchar('\n');
+        std::fflush(stdout);
+    }
 }
 
 static void emit_lock_json() {
     const uint32_t t = now_ms();
+    static char lbuf[768];
+    size_t pos = 0;
+
     if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(50)) != pdTRUE) return;
     const rg::LockTarget lt = g_engine.lock_target();
     if (!lt.active) {
         xSemaphoreGive(g_engine_mtx);
         return;
     }
-    g_engine.tick_device(lt.short_id, t, 500);
+    g_engine.tick_device(lt.short_id, t, 450);
     const rg::DeviceEntry* d = g_engine.locked_entry();
     if (d) {
         const uint8_t prox = rg::rssi_to_proximity(d->ema_rssi);
         g_led_prox.store(prox);
         g_led_mode.store(static_cast<uint8_t>(rg::LedMode::FinderLock));
-        std::printf("{\"type\":\"lock\",\"ts\":%lu,\"dev\":", static_cast<unsigned long>(t));
-        print_device_json(*d);
-        std::printf("}\n");
-        std::fflush(stdout);
+        pos = append_fmt(lbuf, sizeof(lbuf), pos, "{\"type\":\"lock\",\"ts\":%lu,\"dev\":",
+                         static_cast<unsigned long>(t));
+        pos = format_device_json(lbuf, sizeof(lbuf), pos, *d);
+        pos = append_fmt(lbuf, sizeof(lbuf), pos, "}");
     }
     xSemaphoreGive(g_engine_mtx);
+
+    if (pos > 0) {
+        refresh_state_json(false, 0);
+        std::fwrite(lbuf, 1, pos, stdout);
+        std::putchar('\n');
+        std::fflush(stdout);
+    }
 }
 
-// ---------- Serial Command Handler ----------
-static void handle_command(const char* line) {
+// ---------- Shared Serial / HTTP Command Handler ----------
+static void handle_command_str(const char* line, char* resp, size_t resp_cap, bool print_serial) {
     while (*line == ' ' || *line == '\t') ++line;
     if (*line == '\0') return;
 
+    char local[160];
+    char* out = resp ? resp : local;
+    size_t cap = resp ? resp_cap : sizeof(local);
+    out[0] = '\0';
+
     if (std::strcmp(line, "STATUS") == 0) {
-        emit_cycle_json();
+        refresh_state_json(print_serial, 1200);
+        if (resp) {
+            std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"STATUS\",\"ok\":true}");
+        }
+        return;
     } else if (std::strcmp(line, "TRUST") == 0) {
         size_t n = 0;
         if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -471,24 +634,30 @@ static void handle_command(const char* line) {
             xSemaphoreGive(g_engine_mtx);
         }
         g_trust_flash_until_ms.store(now_ms() + 750u);
-        std::printf("{\"type\":\"event\",\"cmd\":\"TRUST\",\"added\":%lu}\n",
-                    static_cast<unsigned long>(n));
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"TRUST\",\"added\":%lu}",
+                      static_cast<unsigned long>(n));
+        refresh_state_json(false, 0);
     } else if (std::strcmp(line, "CLEAR") == 0) {
         if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(100)) == pdTRUE) {
             g_engine.clear_trust();
             xSemaphoreGive(g_engine_mtx);
         }
-        std::printf("{\"type\":\"event\",\"cmd\":\"CLEAR\"}\n");
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"CLEAR\"}");
+        refresh_state_json(false, 0);
     } else if (std::strcmp(line, "PAUSE") == 0) {
         g_paused.store(true);
-        std::printf("{\"type\":\"event\",\"cmd\":\"PAUSE\"}\n");
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"PAUSE\"}");
     } else if (std::strcmp(line, "RESUME") == 0) {
         g_paused.store(false);
-        std::printf("{\"type\":\"event\",\"cmd\":\"RESUME\"}\n");
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"RESUME\"}");
+    } else if (std::strcmp(line, "AP ON") == 0) {
+        g_ap_enabled.store(true);
+        g_ap_mode_dirty.store(true);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"AP\",\"on\":true,\"ssid\":\"%s\"}", g_ap_ssid);
+    } else if (std::strcmp(line, "AP OFF") == 0) {
+        g_ap_enabled.store(false);
+        g_ap_mode_dirty.store(true);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"AP\",\"on\":false}");
     } else if (std::strcmp(line, "UNLOCK") == 0) {
         if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(100)) == pdTRUE) {
             g_engine.unlock();
@@ -496,8 +665,8 @@ static void handle_command(const char* line) {
             xSemaphoreGive(g_engine_mtx);
         }
         g_lock_update_seq.fetch_add(1);
-        std::printf("{\"type\":\"event\",\"cmd\":\"UNLOCK\"}\n");
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"UNLOCK\"}");
+        refresh_state_json(false, 0);
     } else if (std::strncmp(line, "LOCK ", 5) == 0) {
         const char* arg = line + 5;
         bool ok = false;
@@ -514,10 +683,16 @@ static void handle_command(const char* line) {
             xSemaphoreGive(g_engine_mtx);
         }
         g_lock_update_seq.fetch_add(1);
-        std::printf("{\"type\":\"event\",\"cmd\":\"LOCK\",\"ok\":%s}\n", ok ? "true" : "false");
-        std::fflush(stdout);
+        std::snprintf(out, cap, "{\"type\":\"event\",\"cmd\":\"LOCK\",\"ok\":%s}", ok ? "true" : "false");
+        refresh_state_json(false, 0);
     } else {
-        std::printf("{\"type\":\"event\",\"cmd\":\"UNKNOWN\",\"msg\":\"try STATUS|TRUST|CLEAR|LOCK AUTO|LOCK <hex>|UNLOCK|PAUSE|RESUME\"}\n");
+        std::snprintf(out, cap,
+                      "{\"type\":\"event\",\"cmd\":\"UNKNOWN\","
+                      "\"msg\":\"STATUS|TRUST|CLEAR|LOCK AUTO|LOCK <hex>|UNLOCK|AP ON|AP OFF|PAUSE|RESUME\"}");
+    }
+
+    if (print_serial && out[0] != '\0') {
+        std::printf("%s\n", out);
         std::fflush(stdout);
     }
 }
@@ -532,7 +707,7 @@ static void poll_usb_commands() {
         if (c == '\r' || c == '\n') {
             if (pos > 0) {
                 buf[pos] = '\0';
-                handle_command(buf);
+                handle_command_str(buf, nullptr, 0, true);
                 pos = 0;
             }
         } else if (pos + 1 < sizeof(buf)) {
@@ -557,28 +732,251 @@ static void poll_usb_commands() {
             xSemaphoreGive(g_engine_mtx);
         }
         g_lock_update_seq.fetch_add(1);
+        refresh_state_json(false, 0);
     }
 
     if (g_btn_long_pending.exchange(false)) {
-        handle_command("TRUST");
+        handle_command_str("TRUST", nullptr, 0, true);
     }
 }
 
-// ---------- Radio Init & Time-Division Sweep Loop ----------
-static void init_wifi_passive() {
+// ---------- Captive Portal DNS Responder (UDP :53 -> 192.168.4.1) ----------
+static void captive_dns_task(void*) {
+    const int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sock < 0) {
+        g_dns_task = nullptr;
+        vTaskDelete(nullptr);
+        return;
+    }
+    struct sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(53);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(sock, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
+        close(sock);
+        g_dns_task = nullptr;
+        vTaskDelete(nullptr);
+        return;
+    }
+
+    struct timeval tv = {0, 250000};
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    uint8_t pkt[384];
+    while (g_dns_running) {
+        struct sockaddr_in client = {};
+        socklen_t clen = sizeof(client);
+        const int len = recvfrom(sock, pkt, sizeof(pkt) - 16, 0,
+                                 reinterpret_cast<struct sockaddr*>(&client), &clen);
+        if (len < 17) continue;
+        // Skip QNAME safely
+        int pos = 12;
+        while (pos < len && pkt[pos] != 0) {
+            const uint8_t l = pkt[pos];
+            if ((l & 0xC0u) != 0) {
+                pos = len;
+                break;
+            }
+            pos += l + 1;
+        }
+        if (pos + 5 > len) continue;
+        const uint16_t qtype = static_cast<uint16_t>((pkt[pos + 1] << 8) | pkt[pos + 2]);
+        const uint16_t qclass = static_cast<uint16_t>((pkt[pos + 3] << 8) | pkt[pos + 4]);
+        if ((qtype != 1u && qtype != 255u) || qclass != 1u) continue;
+        const int q_end = pos + 5;
+
+        // Standard authoritative response pointing to 192.168.4.1
+        pkt[2] = 0x81;  // QR=1, RD=1
+        pkt[3] = 0x80;  // RA=1, NOERROR
+        pkt[6] = 0x00;
+        pkt[7] = 0x01;  // ANCOUNT = 1
+        pkt[8] = 0x00;
+        pkt[9] = 0x00;
+        pkt[10] = 0x00;
+        pkt[11] = 0x00;
+
+        static constexpr uint8_t kAns[16] = {
+            0xC0, 0x0C,              // Pointer to QNAME
+            0x00, 0x01,              // TYPE A
+            0x00, 0x01,              // CLASS IN
+            0x00, 0x00, 0x00, 0x1E,  // TTL 30s
+            0x00, 0x04,              // RDLENGTH 4
+            192, 168, 4, 1           // 192.168.4.1
+        };
+        std::memcpy(pkt + q_end, kAns, sizeof(kAns));
+        sendto(sock, pkt, q_end + sizeof(kAns), 0,
+               reinterpret_cast<struct sockaddr*>(&client), clen);
+    }
+
+    close(sock);
+    g_dns_task = nullptr;
+    vTaskDelete(nullptr);
+}
+
+// ---------- Embedded HTTP Dashboard Server (:80) ----------
+static esp_err_t http_index_handler(httpd_req_t* req) {
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, reinterpret_cast<const char*>(kWebIndexGz),
+                           static_cast<ssize_t>(kWebIndexGzLen));
+}
+
+static esp_err_t http_state_handler(httpd_req_t* req) {
+    static char copy[kStateJsonCap];
+    size_t len = 0;
+    if (g_json_mtx && xSemaphoreTake(g_json_mtx, pdMS_TO_TICKS(80)) == pdTRUE) {
+        len = std::strlen(g_state_json);
+        if (len >= sizeof(copy)) len = sizeof(copy) - 1;
+        std::memcpy(copy, g_state_json, len);
+        copy[len] = '\0';
+        xSemaphoreGive(g_json_mtx);
+    } else {
+        std::strcpy(copy, "{}");
+        len = 2;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    return httpd_resp_send(req, copy, static_cast<ssize_t>(len));
+}
+
+static esp_err_t http_cmd_handler(httpd_req_t* req) {
+    char cmd[64] = {0};
+    int rlen = req->content_len;
+    if (rlen >= static_cast<int>(sizeof(cmd))) rlen = sizeof(cmd) - 1;
+    if (rlen > 0) {
+        const int got = httpd_req_recv(req, cmd, static_cast<size_t>(rlen));
+        if (got > 0) cmd[got] = '\0';
+    }
+    // Strip trailing CR/LF
+    size_t slen = std::strlen(cmd);
+    while (slen > 0 && (cmd[slen - 1] == '\r' || cmd[slen - 1] == '\n' || cmd[slen - 1] == ' ')) {
+        cmd[--slen] = '\0';
+    }
+    char resp[192] = "{\"type\":\"event\",\"cmd\":\"EMPTY\"}";
+    if (slen > 0) {
+        handle_command_str(cmd, resp, sizeof(resp), false);
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    return httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t http_404_redirect(httpd_req_t* req, httpd_err_code_t) {
+    httpd_resp_set_status(req, "302 Found");
+    httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, "Redirecting", HTTPD_RESP_USE_STRLEN);
+}
+
+static void start_portal_services() {
+    if (!g_httpd) {
+        httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+        cfg.stack_size = 6144;
+        cfg.max_uri_handlers = 6;
+        cfg.lru_purge_enable = true;
+        if (httpd_start(&g_httpd, &cfg) == ESP_OK) {
+            const httpd_uri_t u_root = {"/", HTTP_GET, http_index_handler, nullptr};
+            const httpd_uri_t u_idx = {"/index.html", HTTP_GET, http_index_handler, nullptr};
+            const httpd_uri_t u_state = {"/api/state", HTTP_GET, http_state_handler, nullptr};
+            const httpd_uri_t u_cmd = {"/api/cmd", HTTP_POST, http_cmd_handler, nullptr};
+            httpd_register_uri_handler(g_httpd, &u_root);
+            httpd_register_uri_handler(g_httpd, &u_idx);
+            httpd_register_uri_handler(g_httpd, &u_state);
+            httpd_register_uri_handler(g_httpd, &u_cmd);
+            httpd_register_err_handler(g_httpd, HTTPD_404_NOT_FOUND, http_404_redirect);
+        }
+    }
+    if (!g_dns_task) {
+        g_dns_running = true;
+        xTaskCreate(captive_dns_task, "rg_dns", 3072, nullptr, 2, &g_dns_task);
+    }
+}
+
+static void stop_portal_services() {
+    g_dns_running = false;
+    if (g_httpd) {
+        httpd_stop(g_httpd);
+        g_httpd = nullptr;
+    }
+}
+
+// ---------- Radio Init & Dual-Band APSTA / STA Scheduler ----------
+static void init_wifi_radio() {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+    esp_netif_create_default_wifi_ap();
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, nullptr));
+
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+
+    esp_wifi_get_mac(WIFI_IF_AP, g_own_ap_mac);
+    esp_wifi_get_mac(WIFI_IF_STA, g_own_sta_mac);
+
+    // Deterministic privacy-safe hotspot suffix (salted hash, never exposes raw MAC).
+    uint32_t h = 0x811c9dc5u ^ 0x52473032u;
+    for (int i = 0; i < 6; ++i) {
+        h ^= g_own_ap_mac[i];
+        h *= 16777619u;
+    }
+    const uint16_t tag = static_cast<uint16_t>(((h >> 16) ^ h) & 0xFFFFu);
+    std::snprintf(g_ap_ssid, sizeof(g_ap_ssid), "RoomGuard-%04X", tag);
+
+    wifi_config_t ap_cfg = {};
+    const size_t slen = std::strlen(g_ap_ssid);
+    std::memcpy(ap_cfg.ap.ssid, g_ap_ssid, slen);
+    ap_cfg.ap.ssid_len = static_cast<uint8_t>(slen);
+    ap_cfg.ap.channel = kSoftApChannel;
+    ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
+    ap_cfg.ap.max_connection = 2;
+    ap_cfg.ap.beacon_interval = 100;
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(g_ap_enabled.load() ? WIFI_MODE_APSTA : WIFI_MODE_STA));
+    if (g_ap_enabled.load()) {
+        ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_cfg));
+    }
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+#if RG_HAS_5GHZ
+    esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);
+#endif
 
     wifi_promiscuous_filter_t filter = {};
     filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_filter(&filter));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(&wifi_sniffer_cb));
+}
+
+static void apply_ap_mode_if_dirty() {
+    if (!g_ap_mode_dirty.exchange(false)) return;
+    esp_wifi_set_promiscuous(false);
+    if (g_ap_enabled.load()) {
+        wifi_config_t ap_cfg = {};
+        const size_t slen = std::strlen(g_ap_ssid);
+        std::memcpy(ap_cfg.ap.ssid, g_ap_ssid, slen);
+        ap_cfg.ap.ssid_len = static_cast<uint8_t>(slen);
+        ap_cfg.ap.channel = kSoftApChannel;
+        ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
+        ap_cfg.ap.max_connection = 2;
+        ap_cfg.ap.beacon_interval = 100;
+        esp_wifi_set_mode(WIFI_MODE_APSTA);
+        esp_wifi_set_config(WIFI_IF_AP, &ap_cfg);
+#if RG_HAS_5GHZ
+        esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);
+#endif
+        start_portal_services();
+    } else {
+        stop_portal_services();
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        g_ap_clients.store(0);
+        for (size_t i = 0; i < kMaxTrackedClients; ++i) g_ap_client_used[i].store(false);
+    }
+    refresh_state_json(false, 0);
 }
 
 static void init_ble_passive() {
@@ -590,7 +988,69 @@ static void init_ble_passive() {
     nimble_port_freertos_init(nimble_host_task);
 }
 
-static void hop_wifi_band(rg::Band band, const uint8_t* channels, size_t count, uint32_t dwell_ms) {
+static void run_apsta_passive_scan(bool single_target, rg::Band lock_band, uint8_t lock_ch,
+                                   uint32_t passive_ms, uint32_t home_ms) {
+    wifi_scan_config_t scan_cfg = {};
+    scan_cfg.show_hidden = true;
+    scan_cfg.scan_type = WIFI_SCAN_TYPE_PASSIVE;  // STRICTLY passive — zero Probe Requests
+    scan_cfg.scan_time.passive = passive_ms;
+    scan_cfg.home_chan_dwell_time = static_cast<uint8_t>(home_ms);
+    scan_cfg.channel = 0;
+
+    if (single_target) {
+#if RG_HAS_5GHZ
+        if (lock_band == rg::Band::Wifi5G) {
+            scan_cfg.channel_bitmap.ghz_2_channels = 1u;  // bit0 = bypass 2.4G
+            scan_cfg.channel_bitmap.ghz_5_channels = CHANNEL_TO_BIT(lock_ch);
+        } else {
+            scan_cfg.channel_bitmap.ghz_2_channels = CHANNEL_TO_BIT(lock_ch);
+            scan_cfg.channel_bitmap.ghz_5_channels = 1u;  // bit0 = bypass 5G
+        }
+#else
+        scan_cfg.channel = lock_ch;
+#endif
+        g_cur_band.store(static_cast<uint8_t>(lock_band));
+        g_cur_channel.store(lock_ch);
+    } else {
+#if RG_HAS_5GHZ
+        scan_cfg.channel_bitmap.ghz_2_channels = 0x3FFEu;      // 2.4G ch 1–13
+        scan_cfg.channel_bitmap.ghz_5_channels = 0x03E001FEu;  // 5G ch 36–64, 149–165
+#else
+        scan_cfg.channel_bitmap.ghz_2_channels = 0x3FFEu;
+#endif
+    }
+
+    esp_wifi_set_promiscuous(true);
+    const esp_err_t err = esp_wifi_scan_start(&scan_cfg, true);
+    esp_wifi_set_promiscuous(false);
+
+    if (err != ESP_OK) {
+        g_last_scan_err.store(static_cast<int32_t>(err));
+        g_scan_errors.fetch_add(1);
+        return;
+    }
+
+    uint16_t ap_num = 48;
+    static wifi_ap_record_t recs[48];
+    if (esp_wifi_scan_get_ap_records(&ap_num, recs) == ESP_OK && ap_num > 0) {
+        const uint32_t t = now_ms();
+        if (xSemaphoreTake(g_engine_mtx, pdMS_TO_TICKS(100)) == pdTRUE) {
+            for (uint16_t i = 0; i < ap_num; ++i) {
+                if (mac_eq_raw(recs[i].bssid, g_own_ap_mac) ||
+                    mac_eq_raw(recs[i].bssid, g_own_sta_mac)) {
+                    continue;
+                }
+                const rg::Band b = (recs[i].primary >= 36) ? rg::Band::Wifi5G : rg::Band::Wifi24G;
+                g_engine.ingest_ap_scan(recs[i].bssid,
+                                        reinterpret_cast<const char*>(recs[i].ssid),
+                                        b, recs[i].primary, recs[i].rssi, t);
+            }
+            xSemaphoreGive(g_engine_mtx);
+        }
+    }
+}
+
+static void hop_wifi_band_sta(rg::Band band, const uint8_t* channels, size_t count, uint32_t dwell_ms) {
 #if RG_HAS_5GHZ
     const wifi_band_mode_t bm = (band == rg::Band::Wifi5G)
                                     ? WIFI_BAND_MODE_5G_ONLY
@@ -598,17 +1058,13 @@ static void hop_wifi_band(rg::Band band, const uint8_t* channels, size_t count, 
     esp_wifi_set_band_mode(bm);
 #endif
     g_cur_band.store(static_cast<uint8_t>(band));
-    if (esp_wifi_set_promiscuous(true) != ESP_OK) {
-        return;
-    }
+    if (esp_wifi_set_promiscuous(true) != ESP_OK) return;
     for (size_t i = 0; i < count; ++i) {
         poll_usb_commands();
-        if (g_paused.load() || g_engine.lock_target().active) break;
+        if (g_paused.load() || g_engine.lock_target().active || g_ap_mode_dirty.load()) break;
         const uint8_t ch = channels[i];
         g_cur_channel.store(ch);
-        if (esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
-            continue;
-        }
+        if (esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE) != ESP_OK) continue;
         vTaskDelay(pdMS_TO_TICKS(dwell_ms));
     }
     esp_wifi_set_promiscuous(false);
@@ -628,31 +1084,50 @@ static void run_lock_loop() {
 
     if (lt.band == rg::Band::Ble) {
         ble_start_passive(BLE_HS_FOREVER);
-    } else {
-#if RG_HAS_5GHZ
-        esp_wifi_set_band_mode(lt.band == rg::Band::Wifi5G
-                                   ? WIFI_BAND_MODE_5G_ONLY
-                                   : WIFI_BAND_MODE_2G_ONLY);
-#endif
-        g_cur_band.store(static_cast<uint8_t>(lt.band));
-        g_cur_channel.store(lt.channel);
-        esp_wifi_set_channel(lt.channel, WIFI_SECOND_CHAN_NONE);
-        esp_wifi_set_promiscuous(true);
+        while (g_lock_update_seq.load() == seq_start) {
+            poll_usb_commands();
+            apply_ap_mode_if_dirty();
+            if (!g_engine.lock_target().active) break;
+            emit_lock_json();
+            vTaskDelay(pdMS_TO_TICKS(150));
+        }
+        ble_stop_passive();
+        return;
     }
+
+    if (g_ap_enabled.load()) {
+        while (g_lock_update_seq.load() == seq_start) {
+            poll_usb_commands();
+            apply_ap_mode_if_dirty();
+            if (!g_engine.lock_target().active) break;
+            if (!g_ap_enabled.load()) break;
+            run_apsta_passive_scan(true, lt.band, lt.channel, 160, 35);
+            emit_lock_json();
+        }
+        return;
+    }
+
+#if RG_HAS_5GHZ
+    esp_wifi_set_band_mode(lt.band == rg::Band::Wifi5G
+                               ? WIFI_BAND_MODE_5G_ONLY
+                               : WIFI_BAND_MODE_2G_ONLY);
+#endif
+    g_cur_band.store(static_cast<uint8_t>(lt.band));
+    g_cur_channel.store(lt.channel);
+    esp_wifi_set_channel(lt.channel, WIFI_SECOND_CHAN_NONE);
+    esp_wifi_set_promiscuous(true);
 
     while (g_lock_update_seq.load() == seq_start) {
         poll_usb_commands();
-        if (!g_engine.lock_target().active) break;
+        apply_ap_mode_if_dirty();
+        if (!g_engine.lock_target().active || g_ap_enabled.load()) break;
         emit_lock_json();
         vTaskDelay(pdMS_TO_TICKS(125));
     }
-
     esp_wifi_set_promiscuous(false);
-    ble_stop_passive();
 }
 
 extern "C" void app_main(void) {
-    // Reduce noisy IDF boot logs so USB JSON stream stays crisp.
     esp_log_level_set("*", ESP_LOG_WARN);
     esp_log_level_set(kTag, ESP_LOG_INFO);
 
@@ -662,12 +1137,15 @@ extern "C" void app_main(void) {
         ESP_ERROR_CHECK(nvs_flash_init());
     }
 
+    for (size_t i = 0; i < kMaxTrackedClients; ++i) g_ap_client_used[i].store(false);
+
     usb_serial_jtag_driver_config_t usb_cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     usb_cfg.rx_buffer_size = 256;
     usb_cfg.tx_buffer_size = 256;
     usb_serial_jtag_driver_install(&usb_cfg);
 
     g_engine_mtx = xSemaphoreCreateMutex();
+    g_json_mtx = xSemaphoreCreateMutex();
     g_rx_queue = xQueueCreate(kRxQueueDepth, sizeof(RxEvent));
 
     g_led.init(RG_LED_GPIO);
@@ -675,23 +1153,30 @@ extern "C" void app_main(void) {
     xTaskCreate(button_task, "rg_btn", 2048, nullptr, 3, nullptr);
     xTaskCreate(analyzer_task, "rg_analyze", 4096, nullptr, 5, nullptr);
 
-    init_wifi_passive();
+    init_wifi_radio();
     init_ble_passive();
+    refresh_state_json(false, 0);
+    if (g_ap_enabled.load()) {
+        start_portal_services();
+    }
 
     std::printf(
-        "{\"type\":\"boot\",\"app\":\"RoomGuard\",\"ver\":\"0.1.0\",\"board\":\"%s\","
-        "\"has5g\":%s,\"led_gpio\":%d,\"btn_gpio\":%d,\"passive\":true}\n",
+        "{\"type\":\"boot\",\"app\":\"RoomGuard\",\"ver\":\"%s\",\"board\":\"%s\","
+        "\"has5g\":%s,\"ap_on\":%s,\"ap_ssid\":\"%s\",\"led_gpio\":%d,\"btn_gpio\":%d,\"passive\":true}\n",
+        RG_FW_VERSION,
         RG_BOARD_NAME,
         RG_HAS_5GHZ ? "true" : "false",
+        g_ap_enabled.load() ? "true" : "false",
+        g_ap_ssid,
         RG_LED_GPIO,
         RG_BTN_GPIO);
     std::fflush(stdout);
 
-    // Give NimBLE a moment to sync before first BLE slot.
     vTaskDelay(pdMS_TO_TICKS(300));
 
     while (true) {
         poll_usb_commands();
+        apply_ap_mode_if_dirty();
         if (g_engine.lock_target().active) {
             run_lock_loop();
             continue;
@@ -706,21 +1191,22 @@ extern "C" void app_main(void) {
             xSemaphoreGive(g_engine_mtx);
         }
 
-        // Slot A: 2.4 GHz passive sweep
-        hop_wifi_band(rg::Band::Wifi24G, kChannels24G, sizeof(kChannels24G), 80);
-
+        if (g_ap_enabled.load()) {
+            run_apsta_passive_scan(false, rg::Band::Wifi24G, 0, 65, 30);
+        } else {
+            hop_wifi_band_sta(rg::Band::Wifi24G, kChannels24G, sizeof(kChannels24G), 80);
 #if RG_HAS_5GHZ
-        // Slot B: 5 GHz passive sweep (ESP32-C5 exclusive moat!)
-        if (!g_paused.load() && !g_engine.lock_target().active) {
-            hop_wifi_band(rg::Band::Wifi5G, kChannels5G, sizeof(kChannels5G), 80);
-        }
+            if (!g_paused.load() && !g_engine.lock_target().active && !g_ap_mode_dirty.load()) {
+                hop_wifi_band_sta(rg::Band::Wifi5G, kChannels5G, sizeof(kChannels5G), 80);
+            }
 #endif
+        }
 
-        // Slot C: BLE 5 passive sweep (Wi-Fi promiscuous strictly OFF for coexistence stability)
-        if (!g_paused.load() && !g_engine.lock_target().active) {
-            ble_start_passive(1100);
-            const uint32_t end = now_ms() + 1150u;
-            while (now_ms() < end && !g_paused.load() && !g_engine.lock_target().active) {
+        if (!g_paused.load() && !g_engine.lock_target().active && !g_ap_mode_dirty.load()) {
+            ble_start_passive(850);
+            const uint32_t end = now_ms() + 880u;
+            while (now_ms() < end && !g_paused.load() &&
+                   !g_engine.lock_target().active && !g_ap_mode_dirty.load()) {
                 poll_usb_commands();
                 vTaskDelay(pdMS_TO_TICKS(40));
             }
@@ -728,7 +1214,7 @@ extern "C" void app_main(void) {
         }
 
         if (!g_engine.lock_target().active) {
-            emit_cycle_json();
+            refresh_state_json(true, 1200);
         }
     }
 }

@@ -537,6 +537,33 @@ void RadarEngine::ingest_ble(const uint8_t mac[6], const uint8_t* adv, size_t le
     recompute_score(*d, now_ms);
 }
 
+void RadarEngine::ingest_ap_scan(const uint8_t bssid[6], const char* ssid,
+                                 Band band, uint8_t channel, int8_t rssi, uint32_t now_ms) {
+    if (!bssid || is_zero_mac(bssid) || is_multicast(bssid)) return;
+    DeviceEntry* d = find_or_alloc(bssid, band, now_ms);
+    if (!d) return;
+
+    d->is_ap = true;
+    if (channel != 0) d->channel = channel;
+
+    if (ssid && ssid[0] != '\0') {
+        sanitize_ascii(reinterpret_cast<const uint8_t*>(ssid),
+                       std::strlen(ssid), d->ssid, sizeof(d->ssid));
+        d->hidden_ssid = false;
+        if (is_camera_ssid(d->ssid)) d->camera_ssid = true;
+    } else if (d->ssid[0] == '\0') {
+        d->hidden_ssid = true;
+    }
+
+    const bool new_in_cycle = (d->pkt_count == 0 || d->last_cycle_seen != cycle_);
+    update_rssi(*d, rssi, now_ms);
+    if (new_in_cycle) {
+        if (band == Band::Wifi5G) wifi_5g_frames_++;
+        else wifi_24g_frames_++;
+    }
+    recompute_score(*d, now_ms);
+}
+
 void RadarEngine::roll_window(DeviceEntry& d, uint32_t now_ms, uint32_t window_ms) {
     const uint32_t elapsed = now_ms - d.window_start_ms;
     if (elapsed < window_ms || elapsed == 0) return;

@@ -155,6 +155,15 @@ int main() {
     assert(!is_camera_ssid("Hotel_Guest_5G"));
     assert(!is_camera_ssid("MVNO_Mobile"));
 
+    // 9. APSTA passive scan record ingestion (5 GHz hidden/camera AP)
+    const uint8_t ap_5g_bssid[6] = {0x02, 0x00, 0x00, 0x11, 0x22, 0x33};
+    engine.begin_cycle();
+    engine.ingest_ap_scan(ap_5g_bssid, "", Band::Wifi5G, 149, -48, 125000);
+    const auto* ap5 = engine.find_by_id(hash_mac_id(ap_5g_bssid, Band::Wifi5G));
+    assert(ap5 != nullptr && ap5->is_ap && ap5->hidden_ssid && ap5->channel == 149);
+    assert(ap5->risk_tier == RiskTier::Review || ap5->risk_tier == RiskTier::Alert);
+    assert(engine.stats(125000).total_wifi_5g_frames >= 1);
+
     std::printf("rg_core host unit tests: ALL PASSED\n");
     return 0;
 }
