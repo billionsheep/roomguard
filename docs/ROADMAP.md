@@ -1,28 +1,89 @@
-# RoomGuard Roadmap (M0 – M5)
+# RoomGuard Execution Plan (M0 – M5)
 
-## [ ] M0 · Pure Detection Engine (`lib/rg_core`) + Host Unit Tests
-- Scaffold `platformio.ini` targeting `esp32c5`, `esp32s3`, and `xiao_esp32s3` / `xiao_esp32c3`.
-- Implement pure C++ `lib/rg_core/` (zero ESP-IDF/Arduino dependency): raw 802.11 Frame Control parser, compact OUI vendor DB, hidden/keyword + video-burst risk scorer, BLE tracker parser (AirTag / Tile / SmartTag / Google FMD), persistence tracker, and EMA RSSI smoother.
-- **Gate**: Host `g++/clang++` test suite passes 100% using synthetic RFC vectors (zero real MACs/SSIDs committed).
+> **Verified Bench Hardware (2026-12-25)**: `ESP32-C5 (rev v1.2)` · Wi-Fi 6 Dual-Band (2.4 GHz + 5 GHz) · BLE 5 · 240 MHz · 48 MHz XTAL · **32 MB Flash** · USB-Serial/JTAG (`esptool v5.3.0`, `ESP-IDF 5.5.5`, `PlatformIO 6.2.0`). *No real board MAC or local SSID/BSSID values are committed.*
 
-## [ ] M1 · Real Hardware Scan Firmware (`ESP32-C5` Dual-Band + `S3` / `XIAO`)
-- Implement time-division radio scheduler (`2.4 GHz -> 5 GHz [C5] -> BLE`), strict passive-only mode, JSON serial telemetry, and single-target channel-lock Finder mode.
-- Handle board-specific LED/buzzer/optional OLED feedback via compile-time profiles.
-- **Gate**: Clean PlatformIO/ESP-IDF build for `esp32s3`, `xiao_esp32s3`/`c3`, and `esp32c5`; real serial smoke test on user's plugged-in boards capturing live 2.4 GHz + 5 GHz + BLE sweep JSON.
+## Product Positioning (Why This Can Go Viral)
 
-## [ ] M2 · Bilingual Mobile Radar UI + Geiger Proximity Tone
-- Build crisp single-file gzipped HTML/SVG Radar UI (dark sci-fi yet clean consumer aesthetic, 中/EN toggle, risk cards in plain language, WebAudio rising Geiger-counter pitch on Finder lock, honest offline-camera physical checklist).
-- Serve both via **USB WebSerial** (desktop live preview) and **SoftAP Captive Portal** (phone + power bank mode).
-- **Gate**: Zero console errors, tested on mobile viewport + live serial replay stream.
+- **3-second consumer hook**: *A ¥25 / $6 pocket travel & hotel privacy radar that catches both 2.4 GHz & **5 GHz** wireless cameras and follow-me BLE trackers (AirTag / Tile / SmartTag / Google Find My) — flashed straight from Chrome in 10 seconds, viewed right in your phone browser with zero app install.*
+- **Unfair technical moat**: Most existing ESP32 scanners (including Marauder clones) are **2.4 GHz only** and blind to modern 5 GHz cameras. `ESP32-C5` unlocks true dual-band scanning in a sub-$10 pocket chip.
+- **100% legal, passive-only**: Listen-only. Zero deauth, zero jamming, zero packet injection, zero credential capture.
 
-## [ ] M3 · 10-Second Browser WebSerial Flasher (GitHub Pages)
-- Package prebuilt merged firmware binaries for each supported board via CI + configure `ESP Web Tools` manifest on `docs/` (GitHub Pages) so anyone flashes in Chrome/Edge in 10 seconds.
-- **Gate**: Fresh browser flash test on real `ESP32-C5` & `Seeed XIAO` / `ESP32-S3` hardware.
+## Target Matrix
 
-## [ ] M4 · Real Room Stress Test & False-Positive Tuning
-- Walk-test in a real room with a known test phone hotspot (2.4G & 5G), streaming video traffic, and a known BLE tag; tune risk thresholds and Geiger response speed.
-- Record honest precision/false-positive notes and battery life measurements in `README`.
+| Env | Board | Wi-Fi | BLE | Notes |
+| :--- | :--- | :---: | :---: | :--- |
+| `esp32c5` | ESP32-C5 DevKit / 32MB | **2.4 + 5 GHz** | BLE 5 | Flagship dual-band bench target |
+| `xiao_esp32c5` | Seeed XIAO ESP32-C5 | **2.4 + 5 GHz** | BLE 5 | Compact travel build |
+| `esp32s3` / `xiao_esp32s3` | ESP32-S3 / XIAO S3 | 2.4 GHz | BLE 5 | Mainstream fallback build |
+
+---
+
+## [ ] M0 · Repo Scaffold, `platformio.ini` & Pure Detection Core (`lib/rg_core`)
+
+- **Scope**:
+  - Set up PlatformIO ESP-IDF (`5.5.5`) project layout with `esp32c5`, `xiao_esp32c5`, and `xiao_esp32s3` environments (`sdkconfig.defaults` configured for USB-Serial/JTAG console + 48 MHz XTAL + Wi-Fi/BLE coexistence safety).
+  - Build pure C++17 `lib/rg_core/` (zero ESP-IDF/Arduino headers):
+    - Raw 802.11 Frame Control parser (`type`/`subtype` from `payload[0]`, safe against C5 IDF packet-type misclassification).
+    - Compact OUI vendor lookup table (consumer cameras, IoT chips, common routers, phones).
+    - Multi-signal Wi-Fi risk scorer (hidden SSID + camera SoftAP keywords + vendor + sustained uplink burst heuristic).
+    - Passive BLE tracker parser (Apple Find My / AirTag, Tile, Samsung SmartTag, Google Find My Device).
+    - Cross-sweep persistence tracker (suppresses passing hallway strangers).
+    - EMA RSSI smoother + normalized proximity distance tier (`0–100`) for Geiger Finder mode.
+- **Hard Gate**:
+  - Host `clang++` unit test suite passes 100% on synthetic RFC vectors (`02:00:00:...`, zero real captures).
+  - Clean `pio run -e esp32c5` firmware compilation check.
+- **Evidence**: _Pending_
+
+## [ ] M1 · Live Dual-Band Passive Radio Firmware on Real `ESP32-C5`
+
+- **Scope**:
+  - Implement time-division radio scheduler (`2.4 GHz ch 1-13 -> 5 GHz ch 36-165 -> BLE 5 passive sweep`) avoiding concurrent `5 GHz + BLE` instability.
+  - Emit structured newline-delimited JSON telemetry over USB-Serial/JTAG (`sweep`, `device`, `alert`, `heartbeat`, `band`).
+  - Support live serial commands: `PAUSE`, `RESUME`, `LOCK <id>` (locks single band/channel or BLE MAC at `5 Hz` for Geiger Finder), `UNLOCK`, `MODE <scan|ap>`.
+  - Compile-time board LED status feedback (idle breathing -> scan pulse -> alert blink).
+- **Hard Gate**:
+  - Flash directly to connected `ESP32-C5 (rev v1.2, 32 MB)` via `pio run -e esp32c5 -t upload`.
+  - Capture real live JSON confirming **both 2.4 GHz and 5 GHz Wi-Fi frames + BLE advertisements** observed, zero panics / watchdog resets during 3-minute continuous sweep.
+- **Evidence**: _Pending_
+
+## [ ] M2 · Bilingual Mobile Radar UI + Geiger Counter Proximity Mode
+
+- **Scope**:
+  - Build a crisp, zero-dependency, single-file gzipped HTML/SVG/WebAudio UI (`web/radar.html`):
+    - Bilingual **中 / EN** toggle.
+    - Animated concentric radar canvas separating **2.4 GHz**, **5 GHz**, and **BLE Tracker** blips with risk colors.
+    - Plain-language suspicious device cards ("Why flagged" + vendor + band + persistence).
+    - **Geiger Finder Mode**: locks onto a target, renders huge real-time RSSI bar + WebAudio sonar beep whose pitch and cadence accelerate as you approach.
+    - **Offline-Camera Physical Checklist**: honest mirror / lens-glint / IR-dot walkthrough.
+  - Dual transport: **USB WebSerial** (plug into Mac/PC Chrome & see radar instantly) + **SoftAP Captive Portal** (`RoomGuard-XXXX`, use with phone + power bank in a hotel room).
+- **Hard Gate**:
+  - Verified on both live USB WebSerial stream from `ESP32-C5` and phone browser via SoftAP with zero console errors.
+- **Evidence**: _Pending_
+
+## [ ] M3 · 10-Second Browser WebSerial Flasher (`ESP Web Tools`)
+
+- **Scope**:
+  - GitHub Actions workflow compiling merged release binaries (`esp32c5`, `xiao_esp32c5`, `xiao_esp32s3`) with SHA-256 manifests.
+  - Clean GitHub Pages site hosting **1-click Flash + Live WebSerial Radar** (users plug in board -> click Flash -> done in ~10s, zero IDE/terminal!).
+- **Hard Gate**:
+  - Real clean browser re-flash test on the `ESP32-C5` board from scratch, followed immediately by live dual-band radar sweep.
+- **Evidence**: _Pending_
+
+## [ ] M4 · Real Room Detection Accuracy & False-Positive Calibration
+
+- **Scope**:
+  - Bench-test against controlled targets (user's phone 2.4G & 5G hotspots, active video upload stream, real BLE tracker/tag) and calibrate thresholds & Geiger response curve.
+  - Verify zero-crash stability over 30-minute run & measure current draw / power-bank runtime note.
+  - Document honest detection rates and false-positive cases in `README`.
+- **Hard Gate**:
+  - Controlled targets reliably flagged with clear band badges & smooth Geiger homing; ordinary background traffic stays low-noise.
+- **Evidence**: _Pending_
 
 ## [ ] M5 · 12-Second Viral Hotel-Room Demo & Public Launch
-- Shoot an authentic **12-second real handheld video** (dark room -> walk near router/camera source with radar HUD & rising Geiger beep -> reveal device & 2.4G/5G badge!).
-- Add crisp `1280×640` GitHub Social Preview, hardware BOM (`¥15–¥45` Taobao/AliExpress links note), and launch to GitHub / Show HN / Reddit (`r/esp32`, `r/privacy`, `r/travel`) / Douyin / Bilibili.
+
+- **Scope**:
+  - Record an authentic **12-second handheld real-room demo** (dim room -> walk closer to test camera/hotspot -> radar spikes red on **5 GHz** + Geiger beep accelerates -> reveal target!).
+  - Prepare crisp `1280×640` GitHub Social Preview, ¥15–¥45 BOM table, `CONTRIBUTING.md` (OUI / board PR template), and launch across GitHub / Show HN / Reddit (`r/esp32`, `r/privacy`, `r/travel`) / Douyin / Bilibili.
+- **Hard Gate**:
+  - Clean Git repo (`< 5 MB`), zero real MACs/SSIDs/captures anywhere in history, green CI across all target boards, published release binaries + live WebSerial flasher page.
+- **Evidence**: _Pending_
