@@ -11,9 +11,9 @@
 
 ![RoomGuard 房间无线安全仪表盘](docs/assets/dashboard-preview.png)
 
-## 10 秒在线体验（零开发环境）
+## 在线 10 秒体验（零开发环境）
 
-用 **Chrome 或 Edge** 打开 **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)**：
+用 **Chrome 或 Edge** 打开 **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)** · 或直接逛 **[ESP 10s 玩具工坊 (`/hub/`)](https://billionsheep.github.io/roomguard/hub/)**（支持自动识别芯片、把一块 ¥30 小板 10 秒刷成 **RoomGuard 隐私雷达** / **[martin-ger/esp32_nat_router](https://github.com/martin-ger/esp32_nat_router) 口袋旅行路由器** / **[wled/WLED](https://github.com/wled/WLED) 智能氛围灯（EUPL-1.2）**）:
 
 - **暂时没买板子？** 点击 **「演示体验」**，一键切换 **`安全房间`** / **`2个待复核`** / **`高危偷拍+追踪器`** 三种状态，提前体验盖革声呐定位与 10 秒挥手测流向导。
 - **手头已有 `ESP32-C5` 开发板？** 点击 **「一键刷入固件 (10s)」**（基于 [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js)，无需装 Arduino / PlatformIO / 终端）。刷入 **`v0.3.0`** 后支持三种连接方式：

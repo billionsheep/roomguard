@@ -64,6 +64,13 @@ button.danger-btn:hover:not(:disabled){background:#681E2A}
 button.ghost{background:transparent;border-color:var(--border);color:var(--muted)}
 button.ghost:hover:not(:disabled){color:var(--ink);background:var(--surface-2)}
 button.small{padding:6px 11px;font-size:12.5px;border-radius:8px}
+a.btn-link{
+  display:inline-flex;align-items:center;gap:5px;text-decoration:none;
+  font-weight:600;font-size:13.5px;padding:9px 14px;border-radius:10px;
+  border:1px solid var(--border);background:transparent;color:var(--muted);
+  transition:border-color .15s,background .15s,color .15s;
+}
+a.btn-link:hover{color:var(--ink);border-color:var(--border-hi);background:var(--surface-2)}
 
 .wrap{max-width:1200px;margin:0 auto;padding:18px 20px 56px}
 
@@ -440,6 +447,7 @@ details.panel-fold[open] > summary::after{content:"收起 ▴"}
       <button class="safe-btn" id="btnOpenFlash">一键刷入固件 (10s)</button>
       <button class="ghost" id="btnDemo">演示体验</button>
       <button class="ghost" id="btnBeep">声呐音: 关</button>
+      <a class="btn-link" href="./hub/" id="btnHub">ESP 10s 玩具工坊</a>
       <button class="ghost" id="btnLang">EN</button>
     </div>
   </header>
@@ -720,6 +728,7 @@ const I18N = {
     dIdle: '自动巡航 2.4G、5G（老款检测仪盲区）与蓝牙追踪器频段，自动过滤隔壁弱信号。安卓/电脑可点「蓝牙秒连」或插线不断网体检；iPhone 连热点 RoomGuard-192.168.4.1 后打开 http://rg.local 或 192.168.4.1 免 App 直达。',
     ctaConnect: 'USB / 安卓一线通', ctaBle: '蓝牙秒连 (不断网)', ctaDemo: '演示三种状态', ctaFlashLink: '新买空板？点此 10 秒一键刷入固件',
     flashBtn: '一键刷入固件 (10s)',
+    hubBtn: 'ESP 10s 玩具工坊',
     fmTitle: '10 秒浏览器直刷固件 · 零开发环境',
     fmSub: '通过 Chrome / Edge WebSerial 直接写入官方被动监听固件，全程无需安装 Arduino 或 PlatformIO。',
     fmSourceLbl: '选择固件版本',
@@ -836,6 +845,7 @@ const I18N = {
     dIdle: 'Sweeps 2.4G, 5G (missed by legacy detectors), and BLE tracker channels. Use Bluetooth or Android C-to-C cable to keep mobile internet on; iPhone users join Wi-Fi RoomGuard-192.168.4.1 and open http://rg.local or 192.168.4.1.',
     ctaConnect: 'USB / Android Cable', ctaBle: 'Bluetooth Live', ctaDemo: 'Preview 3-State Demo', ctaFlashLink: 'Blank board? 10-second web flash here',
     flashBtn: '10s Flash Firmware',
+    hubBtn: 'ESP 10s ToyBox',
     fmTitle: '10-Second Browser Flasher · Zero IDE Needed',
     fmSub: 'Writes the official 100% passive RoomGuard firmware directly over Chrome / Edge WebSerial.',
     fmSourceLbl: 'Select Firmware',
@@ -1350,6 +1360,7 @@ function applyLang() {
   $('btnBle').textContent = bleRxChar ? t.bleDisconn : t.bleBtn;
   $('btnConnect').textContent = (port || webUsbDev) ? t.disconnect : t.connect;
   $('btnOpenFlash').textContent = t.flashBtn;
+  $('btnHub').textContent = t.hubBtn;
   $('btnDemo').textContent = demoTimer ? t.demoStop : t.demo;
   $('fmTitle').textContent = t.fmTitle;
   $('fmSub').textContent = t.fmSub;
@@ -1372,6 +1383,7 @@ function applyLang() {
   $('btnBle').style.display = wifiLive ? 'none' : '';
   $('btnConnect').style.display = wifiLive ? 'none' : '';
   $('btnOpenFlash').style.display = wifiLive ? 'none' : '';
+  $('btnHub').style.display = wifiLive ? 'none' : '';
   if (wifiLive) {
     pill.className = 'conn-pill live';
     $('connTxt').textContent = latestMsg?.ap_ssid

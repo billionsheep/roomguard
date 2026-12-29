@@ -34,6 +34,7 @@ jobs:
           else
             echo "Release v0.3.0 firmware not published yet; deploying web app without binary."
           fi
+          python3 tools/fetch_hub_firmware.py --out _site/hub/firmware
 
       - uses: actions/upload-pages-artifact@v3
         with:

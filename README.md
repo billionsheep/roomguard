@@ -13,7 +13,7 @@
 
 ## Try Online in 10 Seconds
 
-Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)** in Chrome or Edge:
+Open **[https://billionsheep.github.io/roomguard/](https://billionsheep.github.io/roomguard/)** in Chrome or Edge — or browse the **[ESP 10s ToyBox Hub (`/hub/`)](https://billionsheep.github.io/roomguard/hub/)** to auto-detect your board and flash **RoomGuard**, **[martin-ger/esp32_nat_router](https://github.com/martin-ger/esp32_nat_router)** (pocket travel Wi-Fi router, 5 GHz on C5), or **[wled/WLED](https://github.com/wled/WLED)** (smart ambient LEDs, EUPL-1.2) right in your browser:
 
 - **No hardware yet?** Click **Demo Mode** to switch across *Safe Room*, *2 To Review*, and *High Alert (Camera + AirTag)* and test the Geiger proximity meter + 10-second wave-hand verifier.
 - **Have an `ESP32-C5` board?** Click **10s Flash Firmware** (powered by [`esptool-js@0.8.0`](https://github.com/espressif/esptool-js) — zero IDE, zero terminal, zero drivers). After flashing **`v0.3.0`**, pick whichever connection works best for your device:

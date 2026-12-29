@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP 10s 玩具工坊 · ESP ToyBox</title>
+<meta name="description" content="Plug in a ¥30 ESP32-C5 / ESP32-S3 / ESP32-C3 / ESP32 board and flash practical open-source toys right in your browser in 10 seconds.">
+<style>
+:root{
+  --bg:#0B1017;
+  --surface:#121A26;
+  --surface-2:#182334;
+  --surface-3:#0E1520;
+  --border:#243244;
+  --border-hi:#344963;
+  --ink:#F2F6FC;
+  --muted:#91A3BC;
+  --subtle:#637691;
+  --safe:#1FD08E;
+  --safe-soft:rgba(31,208,142,.13);
+  --scan:#38BDF8;
+  --scan-soft:rgba(56,189,248,.13);
+  --amber:#F5A524;
+  --amber-soft:rgba(245,165,36,.14);
+  --alert:#F04452;
+  --alert-soft:rgba(240,68,82,.14);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"PingFang SC","Hiragino Sans GB",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(900px 460px at 14% -4%,rgba(56,189,248,.11),transparent 62%),
+    radial-gradient(760px 440px at 86% 6%,rgba(31,208,142,.09),transparent 60%),
+    #0B1017;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 20px 56px}
+
+/* Header */
+header{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding-bottom:18px;border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(145deg,#182B40,#0F1A28);border:1px solid rgba(56,189,248,.35);
+}
+.brand h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}
+.brand-ver{font:700 11px/1 var(--mono);padding:3px 7px;border-radius:999px;background:var(--scan-soft);color:#8CE8FF;border:1px solid rgba(56,189,248,.3)}
+.brand-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.hdr-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+button,.btn-link{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  cursor:pointer;font:inherit;font-weight:700;font-size:13.5px;
+  padding:9px 14px;border-radius:10px;border:1px solid var(--border-hi);
+  background:var(--surface-2);color:var(--ink);transition:transform .12s,border-color .15s,background .15s;
+}
+button:hover,.btn-link:hover{border-color:var(--scan);background:#1D2C42}
+button:active,.btn-link:active{transform:translateY(1px)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--safe);border-color:var(--safe);color:#061A12}
+button.primary:hover{background:#34DBA0;border-color:#34DBA0}
+button.accent{background:#0EA5E9;border-color:#0EA5E9;color:#04131B}
+button.accent:hover{background:#38BDF8;border-color:#38BDF8}
+button.ghost{background:transparent;border-color:var(--border);color:var(--muted)}
+button.ghost:hover{color:var(--ink);border-color:var(--border-hi);background:var(--surface)}
+.btn-sm{padding:7px 11px;font-size:12.5px;border-radius:8px}
+
+/* Hero */
+.hero{padding:30px 0 22px}
+.hero-eyebrow{
+  display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;
+  background:var(--safe-soft);border:1px solid rgba(31,208,142,.35);
+  font-size:12px;font-weight:700;color:#7BF0C3;margin-bottom:14px;
+}
+.hero h2{margin:0;font-size:clamp(26px,4vw,38px);font-weight:850;letter-spacing:-.7px;line-height:1.18}
+.hero h2 .hl{color:#FFD166}
+.hero p{margin:12px 0 0;font-size:15.5px;color:#B8C7DC;max-width:760px;line-height:1.65}
+
+.trust-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.trust-pill{
+  font-size:12.5px;font-weight:700;color:#CBD5E1;padding:6px 12px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--border);
+}
+.trust-pill b{color:var(--safe)}
+
+/* Chip filter bar + detected banner */
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  margin:14px 0 20px;padding:12px 14px;border-radius:14px;
+  background:var(--surface);border:1px solid var(--border);
+}
+.filter-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.filter-lbl{font-size:12.5px;font-weight:700;color:var(--muted);margin-right:2px}
+.chip-tab{
+  padding:6px 12px;border-radius:999px;font:700 12.5px/1.1 var(--mono);
+  background:var(--surface-3);border:1px solid var(--border);color:var(--muted);cursor:pointer;
+}
+.chip-tab:hover{color:var(--ink);border-color:var(--border-hi)}
+.chip-tab.active{background:var(--scan-soft);border-color:var(--scan);color:#8CE8FF}
+.detect-status{
+  font-size:12.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:8px;
+}
+.detect-status .dot{width:8px;height:8px;border-radius:50%;background:var(--subtle)}
+.detect-status.ok{color:#7BF0C3}
+.detect-status.ok .dot{background:var(--safe);box-shadow:0 0 10px var(--safe)}
+.detect-status.warn{color:#FFD17A}
+.detect-status.warn .dot{background:var(--amber)}
+
+/* Cards grid */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media(max-width:1020px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:680px){.grid{grid-template-columns:1fr}}
+
+.card{
+  position:relative;display:flex;flex-direction:column;
+  background:var(--surface);border:1px solid var(--border);border-radius:18px;
+  padding:20px;transition:border-color .18s,transform .18s,opacity .18s,box-shadow .18s;
+}
+.card:hover{border-color:var(--border-hi);transform:translateY(-2px);box-shadow:0 18px 46px -26px rgba(0,0,0,.78)}
+.card.dimmed{opacity:.38}
+.card.matched{border-color:rgba(31,208,142,.55);box-shadow:0 0 0 1px rgba(31,208,142,.15),0 18px 46px -26px rgba(31,208,142,.35)}
+
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.card-idx{font:800 13px/1 var(--mono);color:var(--muted);padding:5px 8px;border-radius:8px;background:var(--surface-3);border:1px solid var(--border)}
+.badge-row{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:750;padding:4px 8px;border-radius:999px;border:1px solid transparent}
+.b-orig{background:var(--safe-soft);color:#7BF0C3;border-color:rgba(31,208,142,.35)}
+.b-cur{background:var(--scan-soft);color:#8CE8FF;border-color:rgba(56,189,248,.35)}
+.b-lic{background:var(--surface-3);color:var(--muted);border-color:var(--border)}
+
+.card-title{margin:0;font-size:18.5px;font-weight:800;letter-spacing:-.2px;line-height:1.3}
+.card-replaces{
+  display:inline-flex;align-items:center;gap:5px;margin-top:8px;
+  font-size:12px;font-weight:750;color:#FFD166;
+}
+.card-desc{margin:10px 0 0;font-size:13.8px;color:#B8C7DC;line-height:1.6}
+
+.chip-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.chip-pill{
+  font:700 11px/1 var(--mono);padding:5px 8px;border-radius:7px;
+  background:var(--surface-3);border:1px solid var(--border);color:#CBD5E1;
+}
+.chip-pill.hi{background:var(--safe-soft);border-color:rgba(31,208,142,.45);color:#7BF0C3}
+
+.steps-box{
+  margin-top:14px;padding:11px 12px;border-radius:12px;
+  background:var(--surface-3);border:1px solid var(--border);
+  font-size:12.5px;color:#A8BAD0;
+}
+.steps-box ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+
+.card-foot{margin-top:auto;padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card-foot .primary{flex:1;min-width:140px}
+
+/* Upcoming section */
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:34px 0 14px}
+.section-head h3{margin:0;font-size:17px;font-weight:800}
+.section-head span{font-size:12.5px;color:var(--muted)}
+.upcoming-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(max-width:680px){.upcoming-grid{grid-template-columns:1fr}}
+.up-card{
+  background:var(--surface-3);border:1px dashed var(--border-hi);border-radius:14px;padding:16px 18px;
+  display:flex;flex-direction:column;gap:6px;
+}
+.up-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.up-title{font-size:15px;font-weight:800;color:#D6E2F2}
+.up-desc{font-size:13px;color:var(--muted);line-height:1.55}
+
+/* Footer / attribution */
+footer{
+  margin-top:34px;padding-top:18px;border-top:1px solid var(--border);
+  font-size:12.5px;color:var(--muted);line-height:1.7;
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+footer a{color:#8CE8FF;text-decoration:underline;text-underline-offset:3px}
+
+/* Modal */
+.modal-backdrop{
+  display:none;position:fixed;inset:0;z-index:100;
+  background:rgba(5,9,15,.78);backdrop-filter:blur(6px);
+  align-items:center;justify-content:center;padding:16px;overflow-y:auto;
+}
+.modal-backdrop.open{display:flex}
+.modal{
+  width:100%;max-width:600px;background:var(--surface);border:1px solid var(--border-hi);
+  border-radius:18px;padding:22px;box-shadow:0 28px 80px rgba(0,0,0,.72);
+}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.modal-head h2{margin:0;font-size:19px;font-weight:800}
+.modal-sub{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+.field{margin-top:14px}
+.field label{display:block;font-size:12.5px;font-weight:700;color:#CBD5E1;margin-bottom:6px}
+.field select,.field input[type="file"]{
+  width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border-hi);
+  background:var(--surface-3);color:var(--ink);font:inherit;font-size:13.5px;
+}
+.chk-row{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:#C4D2E4;cursor:pointer}
+.chk-row input{width:16px;height:16px;accent-color:var(--amber)}
+.tip-box{
+  margin-top:14px;padding:11px 13px;border-radius:12px;font-size:12.5px;line-height:1.6;
+  background:var(--surface-3);border:1px solid var(--border);color:#A8BAD0;
+}
+.tip-box strong{color:var(--ink)}
+.prog-wrap{display:none;margin-top:15px}
+.prog-wrap.show{display:block}
+.prog-track{height:12px;border-radius:999px;background:#080D14;border:1px solid var(--border);overflow:hidden}
+.prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#0EA5E9,#1FD08E);transition:width .16s linear}
+.prog-meta{display:flex;justify-content:space-between;font-size:12.5px;color:#CBD5E1;margin-top:6px;font-weight:700}
+.banner{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.55;font-weight:650}
+.banner.show{display:block}
+.banner.ok{background:var(--safe-soft);border:1px solid rgba(31,208,142,.45);color:#9EF8D3}
+.banner.err{background:var(--alert-soft);border:1px solid rgba(240,68,82,.5);color:#FFB3BA}
+.banner.warn{background:var(--amber-soft);border:1px solid rgba(245,165,36,.45);color:#FFE0A3}
+.post-card{
+  display:none;margin-top:12px;padding:13px 14px;border-radius:12px;
+  background:rgba(31,208,142,.08);border:1px solid rgba(31,208,142,.35);font-size:12.8px;color:#D8FBF0;
+}
+.post-card.show{display:block}
+.post-card h4{margin:0 0 6px;font-size:13.5px;color:#7BF0C3}
+.post-card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+details.log-wrap{margin-top:12px}
+details.log-wrap summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:700}
+pre.flash-log{
+  margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#070B11;border:1px solid var(--border);
+  font:11.5px/1.45 var(--mono);color:#9FB2C9;max-height:160px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+}
+.modal-actions{margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.custom-fields{display:none}
+.custom-fields.show{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <rect x="3.5" y="3.5" width="7.2" height="7.2" rx="2" stroke="#1FD08E" stroke-width="1.8"/>
+          <rect x="13.3" y="3.5" width="7.2" height="7.2" rx="2" stroke="#38BDF8" stroke-width="1.8"/>
+          <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="2" stroke="#F5A524" stroke-width="1.8"/>
+          <path d="M16.9 13.8V20M13.8 16.9H20" stroke="#F2F6FC" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1><span id="brandTitle">ESP 10s 玩具工坊</span><span class="brand-ver">Hub v1</span></h1>
+        <div class="brand-sub" id="brandSub">插上板子点一下 · 10 秒刷成各种实用开源玩具（零代码零环境）</div>
+      </div>
+    </div>
+    <div class="hdr-actions">
+      <a class="btn-link" href="../index.html" id="lnkBack">← RoomGuard</a>
+      <button class="accent" id="btnDetect">识别插上的板子</button>
+      <button id="btnCustom">自定义 .bin</button>
+      <button class="ghost" id="btnLang">EN</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-eyebrow" id="heroEye">100% 开源 · 浏览器 WebSerial 直刷 · 零焊接</div>
+    <h2 id="heroTitle">一块 <span class="hl">¥30</span> 小板，网页点一下变身各种神器</h2>
+    <p id="heroDesc">不需要装 Arduino、不需要配命令行环境。用 Chrome 或 Edge 插上你的 ESP32-C5 / ESP32-S3 / ESP32-C3 / ESP32 开发板，自动识别芯片、防刷错保护，10 秒刷好直接玩。</p>
+    <div class="trust-row">
+      <span class="trust-pill" id="tp1"><b>✓</b> 自动识别芯片防刷错</span>
+      <span class="trust-pill" id="tp2"><b>✓</b> 多分区一次写完 (bootloader + app)</span>
+      <span class="trust-pill" id="tp3"><b>✓</b> 刷机日志自动遮蔽 MAC</span>
+      <span class="trust-pill" id="tp4"><b>✓</b> 零攻击 · 100% 合法实用</span>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <div class="filter-group" id="chipTabs">
+      <span class="filter-lbl" id="filterLbl">按板子筛选：</span>
+    </div>
+    <div class="detect-status" id="detectStatus">
+      <span class="dot"></span>
+      <span id="detectTxt">未连接检测（也可直接点卡片刷入）</span>
+    </div>
+  </div>
+
+  <div class="grid" id="projectGrid"></div>
+
+  <div class="section-head">
+    <h3 id="upTitle">下一批即将上架（欢迎提 PR / 留言点单）</h3>
+    <span id="upSub">想把你的开源固件也挂进 10 秒工坊？改一个 catalog.json 即可 → <a href="https://github.com/billionsheep/roomguard" target="_blank" rel="noopener">GitHub</a></span>
+  </div>
+  <div class="upcoming-grid" id="upcomingGrid"></div>
+
+  <footer>
+    <div id="footLeft">
+      本工坊使用 <a href="https://github.com/espressif/esptool-js" target="_blank" rel="noopener">esptool-js@0.8.0</a>（Apache-2.0）在浏览器本地完成烧录，不上传任何串口数据。精选开源固件版权归原作者所有：
+      <a href="https://github.com/martin-ger/esp32_nat_router" target="_blank" rel="noopener">martin-ger/esp32_nat_router</a> ·
+      <a href="https://github.com/wled/WLED" target="_blank" rel="noopener">wled/WLED</a>（EUPL-1.2）。
+    </div>
+    <div>
+      <a href="../index.html">RoomGuard</a> ·
+      <a href="https://github.com/billionsheep/roomguard" target="_blank" rel="noopener">billionsheep/roomguard</a>
+    </div>
+  </footer>
+</div>
+
+<!-- Unified Multi-Part WebSerial Flasher Modal -->
+<div class="modal-backdrop" id="flashModal" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="fmTitle">—</h2>
+        <div class="modal-sub" id="fmSub"></div>
+      </div>
+      <button class="ghost btn-sm" id="btnFmX" aria-label="关闭">✕</button>
+    </div>
+
+    <div id="presetFields">
+      <div class="field">
+        <label for="fmChipSel" id="fmChipLbl">目标芯片（默认自动识别，防刷错）</label>
+        <select id="fmChipSel"></select>
+      </div>
+      <div class="tip-box" id="fmBoardsTip"></div>
+      <label class="chk-row" id="fmEraseRow">
+        <input type="checkbox" id="fmEraseChk">
+        <span id="fmEraseTxt">首次从其他固件切换时，建议先清空整片 Flash（更稳，约多 5 秒）</span>
+      </label>
+    </div>
+
+    <div class="custom-fields" id="customFields">
+      <div class="field">
+        <label for="cuFile" id="cuFileLbl">选择本地 .bin 固件文件</label>
+        <input type="file" id="cuFile" accept=".bin">
+      </div>
+      <div class="field">
+        <label for="cuOffset" id="cuOffsetLbl">写入起始地址（偏移量）</label>
+        <select id="cuOffset">
+          <option value="0x2000">0x2000（ESP32-C5 / C6 合并固件）</option>
+          <option value="0x0">0x0（ESP32-S3 / C3 合并固件）</option>
+          <option value="0x1000">0x1000（经典 ESP32 bootloader）</option>
+          <option value="0x10000">0x10000（仅 App 分区）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tip-box" id="fmCommonTip">
+      ① 请使用 <strong>Chrome / Edge</strong> 浏览器，插数据线连接开发板 <strong>USB</strong> 口。<br>
+      ② 若停在连接中，按住板载 <strong>BOOT</strong> 键点一下 <strong>RESET</strong> 后松开即可进入下载模式。
+    </div>
+
+    <div class="prog-wrap" id="fmProg">
+      <div class="prog-track"><div class="prog-fill" id="fmBar"></div></div>
+      <div class="prog-meta"><span id="fmStatus"></span><span id="fmPct" style="font-family:var(--mono)">0%</span></div>
+    </div>
+
+    <div class="banner" id="fmBanner" role="status"></div>
+    <div class="post-card" id="fmPostCard"></div>
+
+    <details class="log-wrap">
+      <summary id="fmLogSum">查看刷机日志（已自动遮蔽 MAC 地址）</summary>
+      <pre class="flash-log" id="fmLog"></pre>
+    </details>
+
+    <div class="modal-actions">
+      <button class="ghost" id="btnFmClose">关闭</button>
+      <a class="btn-link" id="btnFmPostCta" style="display:none;background:var(--safe);border-color:var(--safe);color:#061A12" target="_self">—</a>
+      <button class="primary" id="btnFmStart">连接串口并开始刷入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  zh: {
+    pageTitle: 'ESP 10s 玩具工坊 · ESP ToyBox',
+    brandTitle: 'ESP 10s 玩具工坊',
+    brandSub: '插上板子点一下 · 10 秒刷成各种实用开源玩具（零代码零环境）',
+    lnkBack: '← RoomGuard',
+    btnDetect: '识别插上的板子',
+    btnCustom: '自定义 .bin',
+    heroEye: '100% 开源 · 浏览器 WebSerial 直刷 · 零焊接',
+    heroTitle: '一块 <span class="hl">¥30</span> 小板，网页点一下变身各种神器',
+    heroDesc: '不需要装 Arduino、不需要配命令行环境。用 Chrome 或 Edge 插上你的 ESP32-C5 / ESP32-S3 / ESP32-C3 / ESP32 开发板，自动识别芯片、防刷错保护，10 秒刷好直接玩。',
+    tp1: '<b>✓</b> 自动识别芯片防刷错',
+    tp2: '<b>✓</b> 多分区一次写完 (bootloader + app)',
+    tp3: '<b>✓</b> 刷机日志自动遮蔽 MAC',
+    tp4: '<b>✓</b> 零攻击 · 100% 合法实用',
+    filterLbl: '按板子筛选：',
+    allChips: n => `全部 ${n} 款`,
+    detectIdle: '未连接检测（也可直接点卡片刷入）',
+    detectFound: c => `已识别芯片：${c}（已高亮兼容项目）`,
+    detectErr: m => `识别未完成：${m}`,
+    flashBtn: '10 秒一键刷入',
+    openApp: '打开控制台',
+    sourceRepo: '原项目 ↗',
+    upTitle: '下一批即将上架（欢迎提 PR / 留言点单）',
+    upSub: '想把你的开源固件也挂进 10 秒工坊？改一个 catalog.json 即可 → <a href="https://github.com/billionsheep/roomguard" target="_blank" rel="noopener">GitHub</a>',
+    fmChipLbl: '目标芯片（默认自动识别，防刷错）',
+    fmAutoOpt: '自动识别插上的芯片（推荐）',
+    fmEraseTxt: '首次从其他固件切换时，建议先清空整片 Flash（更稳，约多 5 秒）',
+    fmCustomTitle: '刷入自定义本地 .bin 固件',
+    fmCustomSub: '适用于你自己的开源编译产物，刷机日志同样默认遮蔽 MAC 地址。',
+    fmCommonTip: '① 请使用 <strong>Chrome / Edge</strong> 浏览器，插数据线连接开发板 <strong>USB</strong> 口。<br>② 若停在连接中，按住板载 <strong>BOOT</strong> 键点一下 <strong>RESET</strong> 后松开即可进入下载模式。',
+    fmStart: '连接串口并开始刷入',
+    fmFlashing: '正在刷入…',
+    fmClose: '关闭',
+    fmLogSum: '查看刷机日志（已自动遮蔽 MAC 地址）',
+    fmNoSerial: '请使用桌面版 Chrome 或 Edge 浏览器打开以启用 WebSerial 网页刷机。',
+    fmNeedFile: '请先选择一个本地 .bin 固件文件。',
+    fmPrep: '正在加载刷机引擎…',
+    fmConn: '请在浏览器弹窗中选择 USB 串口…',
+    fmDownload: n => `正在下载并校验 ${n} 个固件分区…`,
+    fmErase: '正在清空 Flash（约 5 秒）…',
+    fmWriting: p => `正在写入固件… ${p}%`,
+    fmReset: '写入完成，正在重启开发板…',
+    fmDone: '全部完成（100%）',
+    fmFail: '刷入未完成，可展开日志查看原因并重试。',
+    fmSuccess: (name, chip) => `✓ 刷入成功！${name} 已写入 ${chip} 并完成重启。`,
+    fmMismatch: (det, avail) => `芯片不匹配保护已拦截：当前板子是 ${det}，但此项目仅支持 ${avail}。未写入任何数据，请换板子或选其他项目。`,
+    fmSupportedBoards: b => `兼容开发板参考：<strong>${b}</strong>`,
+    fmAutoHint: list => `支持芯片：<strong>${list}</strong>（点开始后会自动核对芯片型号）`,
+  },
+  en: {
+    pageTitle: 'ESP 10s ToyBox · Multi-Project Web Flasher',
+    brandTitle: 'ESP 10s ToyBox',
+    brandSub: 'Plug in a board & flash practical open-source toys in 10s — zero IDE',
+    lnkBack: '← RoomGuard',
+    btnDetect: 'Detect My Board',
+    btnCustom: 'Custom .bin',
+    heroEye: '100% Open Source · Browser WebSerial Flasher · Zero Soldering',
+    heroTitle: 'One <span class="hl">$5</span> board, flash it into useful gadgets in 10s',
+    heroDesc: 'No Arduino IDE, no Python CLI. Plug in your ESP32-C5 / ESP32-S3 / ESP32-C3 / ESP32 board in Chrome or Edge — auto chip detection, wrong-chip safety guard, and multi-part flashing built in.',
+    tp1: '<b>✓</b> Auto chip detection guard',
+    tp2: '<b>✓</b> Multi-part flash (bootloader + app)',
+    tp3: '<b>✓</b> MAC auto-masked logs',
+    tp4: '<b>✓</b> 100% legal & practical',
+    filterLbl: 'Filter by chip:',
+    allChips: n => `All (${n})`,
+    detectIdle: 'Not detected yet (you can still click any card)',
+    detectFound: c => `Detected: ${c} (compatible projects highlighted)`,
+    detectErr: m => `Detection stopped: ${m}`,
+    flashBtn: 'Flash in 10s',
+    openApp: 'Open Console',
+    sourceRepo: 'Upstream ↗',
+    upTitle: 'Coming Next (PRs & Ideas Welcome)',
+    upSub: 'Want to list your open-source firmware? Add an entry to catalog.json → <a href="https://github.com/billionsheep/roomguard" target="_blank" rel="noopener">GitHub</a>',
+    fmChipLbl: 'Target Chip (Auto-detect recommended)',
+    fmAutoOpt: 'Auto-detect connected chip (Recommended)',
+    fmEraseTxt: 'Erase full flash first when switching firmware (safer, +~5s)',
+    fmCustomTitle: 'Flash Custom Local .bin Firmware',
+    fmCustomSub: 'Useful for your own compiled builds; MAC addresses stay masked in logs.',
+    fmCommonTip: '① Use desktop <strong>Chrome or Edge</strong> and connect via a data USB cable.<br>② If stuck connecting, hold <strong>BOOT</strong>, tap <strong>RESET</strong>, then release BOOT.',
+    fmStart: 'Select Port & Flash',
+    fmFlashing: 'Flashing…',
+    fmClose: 'Close',
+    fmLogSum: 'Show flash log (MAC addresses masked)',
+    fmNoSerial: 'Please open in desktop Chrome or Edge to use WebSerial flashing.',
+    fmNeedFile: 'Please choose a local .bin file first.',
+    fmPrep: 'Loading flasher engine…',
+    fmConn: 'Choose the USB serial port in the browser prompt…',
+    fmDownload: n => `Downloading ${n} firmware part(s)…`,
+    fmErase: 'Erasing flash (~5s)…',
+    fmWriting: p => `Writing firmware… ${p}%`,
+    fmReset: 'Complete! Rebooting board…',
+    fmDone: 'Done (100%)',
+    fmFail: 'Flashing did not finish — inspect the log below and retry.',
+    fmSuccess: (name, chip) => `✓ Flashed! ${name} is now running on ${chip}.`,
+    fmMismatch: (det, avail) => `Wrong-chip guard stopped before writing: detected ${det}, but this project supports ${avail}. Pick another toy or board.`,
+    fmSupportedBoards: b => `Tested/compatible boards: <strong>${b}</strong>`,
+    fmAutoHint: list => `Supported chips: <strong>${list}</strong> (auto-verified before writing)`,
+  }
+};
+
+const MAC_MASK_RE = /([0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}):[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:([0-9a-fA-F]{2})/g;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const maskMac = s => String(s ?? '').replace(MAC_MASK_RE, '$1:**:**:$2');
+
+let lang = 'zh';
+let catalog = null;
+let selectedChip = 'ALL';
+let detectedChip = null;
+let activeProject = null; // null => custom .bin mode
+let isFlashing = false;
+let esptoolPromise = null;
+
+function loadEsptool() {
+  if (!esptoolPromise) esptoolPromise = import('../vendor/esptool-bundle.js');
+  return esptoolPromise;
+}
+
+function normalizeChipFamily(raw) {
+  const s = String(raw || '').toUpperCase();
+  if (s.includes('ESP32-C5')) return 'ESP32-C5';
+  if (s.includes('ESP32-S3')) return 'ESP32-S3';
+  if (s.includes('ESP32-C3')) return 'ESP32-C3';
+  if (s.includes('ESP32-C6')) return 'ESP32-C6';
+  if (s.includes('ESP32-S2')) return 'ESP32-S2';
+  if (s.includes('ESP32')) return 'ESP32';
+  return raw || 'Unknown';
+}
+
+function appendLog(txt) {
+  const el = $('fmLog');
+  el.textContent += maskMac(txt);
+  el.scrollTop = el.scrollHeight;
+}
+
+function applyI18n() {
+  const t = I18N[lang];
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t.pageTitle;
+  $('brandTitle').textContent = t.brandTitle;
+  $('brandSub').textContent = t.brandSub;
+  $('lnkBack').textContent = t.lnkBack;
+  $('btnDetect').textContent = t.btnDetect;
+  $('btnCustom').textContent = t.btnCustom;
+  $('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
+  $('heroEye').textContent = t.heroEye;
+  $('heroTitle').innerHTML = t.heroTitle;
+  $('heroDesc').textContent = t.heroDesc;
+  $('tp1').innerHTML = t.tp1;
+  $('tp2').innerHTML = t.tp2;
+  $('tp3').innerHTML = t.tp3;
+  $('tp4').innerHTML = t.tp4;
+  $('filterLbl').textContent = t.filterLbl;
+  $('upTitle').textContent = t.upTitle;
+  $('upSub').innerHTML = t.upSub;
+  $('fmChipLbl').textContent = t.fmChipLbl;
+  $('fmEraseTxt').textContent = t.fmEraseTxt;
+  $('fmCommonTip').innerHTML = t.fmCommonTip;
+  $('fmLogSum').textContent = t.fmLogSum;
+  $('btnFmClose').textContent = t.fmClose;
+  if (!isFlashing) $('btnFmStart').textContent = t.fmStart;
+
+  if (detectedChip) {
+    $('detectStatus').className = 'detect-status ok';
+    $('detectTxt').textContent = t.detectFound(detectedChip);
+  } else {
+    $('detectStatus').className = 'detect-status';
+    $('detectTxt').textContent = t.detectIdle;
+  }
+  renderAll();
+}
+
+function renderChipTabs() {
+  if (!catalog) return;
+  const t = I18N[lang];
+  const container = $('chipTabs');
+  container.querySelectorAll('.chip-tab').forEach(el => el.remove());
+  catalog.chips.forEach(chip => {
+    const btn = document.createElement('button');
+    btn.className = 'chip-tab' + (selectedChip === chip ? ' active' : '');
+    btn.dataset.chip = chip;
+    btn.textContent = chip === 'ALL' ? t.allChips(catalog.projects.length) : chip;
+    btn.onclick = () => { selectedChip = chip; renderAll(); };
+    container.appendChild(btn);
+  });
+}
+
+function renderProjects() {
+  if (!catalog) return;
+  const t = I18N[lang];
+  const grid = $('projectGrid');
+  grid.innerHTML = catalog.projects.map(p => {
+    const supported = p.builds.map(b => b.chipFamily);
+    const matches = selectedChip === 'ALL' || supported.includes(selectedChip);
+    const badgeCls = p.origin === 'first-party' ? 'b-orig' : 'b-cur';
+    const pills = supported.map(c =>
+      `<span class="chip-pill ${c === selectedChip || c === detectedChip ? 'hi' : ''}">${esc(c)}</span>`
+    ).join('');
+    const steps = (p.steps[lang] || []).map(s => `<li>${esc(s)}</li>`).join('');
+    const secondaryBtn = p.appUrl
+      ? `<a class="btn-link btn-sm" href="${esc(p.appUrl)}">${t.openApp}</a>`
+      : `<a class="btn-link btn-sm ghost" href="${esc(p.repoUrl)}" target="_blank" rel="noopener">${t.sourceRepo}</a>`;
+    return `<article class="card ${selectedChip === 'ALL' ? '' : (matches ? 'matched' : 'dimmed')}" data-id="${esc(p.id)}">
+      <div class="card-top">
+        <span class="card-idx">#${esc(p.index)} · ${esc(p.version)}</span>
+        <div class="badge-row">
+          <span class="badge ${badgeCls}">${esc(p.badge[lang])}</span>
+          <span class="badge b-lic">${esc(p.license)}</span>
+        </div>
+      </div>
+      <h3 class="card-title">${esc(p.name[lang])}</h3>
+      <div class="card-replaces">✦ ${esc(p.replaces[lang])}</div>
+      <p class="card-desc">${esc(p.tagline[lang])}</p>
+      <div class="chip-pills">${pills}</div>
+      <div class="steps-box"><ol>${steps}</ol></div>
+      <div class="card-foot">
+        <button class="primary" data-flash="${esc(p.id)}">${t.flashBtn}</button>
+        ${secondaryBtn}
+      </div>
+    </article>`;
+  }).join('');
+
+  grid.querySelectorAll('[data-flash]').forEach(btn => {
+    btn.onclick = () => {
+      const proj = catalog.projects.find(x => x.id === btn.dataset.flash);
+      if (proj) openFlashModal(proj);
+    };
+  });
+}
+
+function renderUpcoming() {
+  if (!catalog) return;
+  $('upcomingGrid').innerHTML = (catalog.upcoming || []).map(u => `
+    <div class="up-card">
+      <div class="up-top">
+        <span class="card-idx">#${esc(u.index)} · Soon</span>
+        <div class="badge-row">${u.chips.map(c => `<span class="chip-pill">${esc(c)}</span>`).join('')}</div>
+      </div>
+      <div class="up-title">${esc(u.name[lang])}</div>
+      <div class="up-desc">${esc(u.desc[lang])}</div>
+    </div>
+  `).join('');
+}
+
+function renderAll() {
+  renderChipTabs();
+  renderProjects();
+  renderUpcoming();
+}
+
+function resetModalState() {
+  $('fmProg').classList.remove('show');
+  $('fmBar').style.width = '0%';
+  $('fmPct').textContent = '0%';
+  $('fmStatus').textContent = '';
+  $('fmBanner').className = 'banner';
+  $('fmBanner').textContent = '';
+  $('fmPostCard').classList.remove('show');
+  $('fmPostCard').innerHTML = '';
+  $('btnFmPostCta').style.display = 'none';
+  $('fmLog').textContent = '';
+}
+
+function updateModalChipTip() {
+  if (!activeProject) return;
+  const t = I18N[lang];
+  const val = $('fmChipSel').value;
+  if (val === 'AUTO') {
+    const list = activeProject.builds.map(b => b.chipFamily).join(' / ');
+    $('fmBoardsTip').innerHTML = t.fmAutoHint(list);
+    $('fmEraseChk').checked = Boolean(activeProject.builds.some(b => b.eraseRecommended));
+  } else {
+    const b = activeProject.builds.find(x => x.chipFamily === val);
+    if (b) {
+      $('fmBoardsTip').innerHTML = t.fmSupportedBoards(esc(b.boards));
+      $('fmEraseChk').checked = Boolean(b.eraseRecommended);
+    }
+  }
+}
+
+function openFlashModal(proj) {
+  const t = I18N[lang];
+  activeProject = proj;
+  resetModalState();
+  if (proj) {
+    $('fmTitle').textContent = proj.name[lang];
+    $('fmSub').textContent = `${proj.version} · ${proj.license} · ${proj.replaces[lang]}`;
+    $('presetFields').style.display = 'block';
+    $('customFields').classList.remove('show');
+    const sel = $('fmChipSel');
+    sel.innerHTML = `<option value="AUTO">${esc(t.fmAutoOpt)}</option>` +
+      proj.builds.map(b => `<option value="${esc(b.chipFamily)}">${esc(b.label)}</option>`).join('');
+    if (detectedChip && proj.builds.some(b => b.chipFamily === detectedChip)) {
+      sel.value = detectedChip;
+    } else if (selectedChip !== 'ALL' && proj.builds.some(b => b.chipFamily === selectedChip)) {
+      sel.value = selectedChip;
+    }
+    updateModalChipTip();
+  } else {
+    $('fmTitle').textContent = t.fmCustomTitle;
+    $('fmSub').textContent = t.fmCustomSub;
+    $('presetFields').style.display = 'none';
+    $('customFields').classList.add('show');
+  }
+  $('btnFmStart').disabled = false;
+  $('btnFmStart').textContent = t.fmStart;
+  $('flashModal').classList.add('open');
+}
+
+function closeFlashModal() {
+  if (isFlashing) return;
+  $('flashModal').classList.remove('open');
+}
+
+$('fmChipSel').onchange = updateModalChipTip;
+$('btnCustom').onclick = () => openFlashModal(null);
+$('btnFmClose').onclick = closeFlashModal;
+$('btnFmX').onclick = closeFlashModal;
+$('flashModal').addEventListener('click', e => { if (e.target === $('flashModal')) closeFlashModal(); });
+$('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; applyI18n(); };
+
+// Auto-detect connected ESP board via WebSerial
+$('btnDetect').onclick = async () => {
+  const t = I18N[lang];
+  if (!('serial' in navigator)) {
+    $('detectStatus').className = 'detect-status warn';
+    $('detectTxt').textContent = t.fmNoSerial;
+    return;
+  }
+  let transport = null;
+  try {
+    const { ESPLoader, Transport } = await loadEsptool();
+    const port = await navigator.serial.requestPort();
+    transport = new Transport(port);
+    const esploader = new ESPLoader({
+      transport, baudrate: 115200, romBaudrate: 115200,
+      terminal: { clean() {}, writeLine() {}, write() {} },
+    });
+    const rawChip = await esploader.main();
+    detectedChip = normalizeChipFamily(rawChip);
+    if (catalog && catalog.chips.includes(detectedChip)) {
+      selectedChip = detectedChip;
+    }
+    $('detectStatus').className = 'detect-status ok';
+    $('detectTxt').textContent = t.detectFound(detectedChip);
+    renderAll();
+  } catch (err) {
+    $('detectStatus').className = 'detect-status warn';
+    $('detectTxt').textContent = t.detectErr(maskMac(err?.message || String(err)));
+  } finally {
+    if (transport) { try { await transport.disconnect(); } catch (_) {} }
+  }
+};
+
+// Multi-part WebSerial Flasher
+$('btnFmStart').onclick = async () => {
+  const t = I18N[lang];
+  if (isFlashing) return;
+  if (!('serial' in navigator)) {
+    $('fmBanner').className = 'banner show err';
+    $('fmBanner').textContent = t.fmNoSerial;
+    return;
+  }
+  let localFile = null;
+  let customOffset = 0x2000;
+  if (!activeProject) {
+    localFile = $('cuFile').files?.[0] || null;
+    if (!localFile) {
+      $('fmBanner').className = 'banner show err';
+      $('fmBanner').textContent = t.fmNeedFile;
+      return;
+    }
+    customOffset = parseInt($('cuOffset').value, 16) || 0x2000;
+  }
+
+  isFlashing = true;
+  resetModalState();
+  $('fmProg').classList.add('show');
+  $('btnFmStart').disabled = true;
+  $('btnFmStart').textContent = t.fmFlashing;
+  $('btnFmClose').disabled = true;
+  $('btnFmX').disabled = true;
+
+  let transport = null;
+  try {
+    $('fmStatus').textContent = t.fmPrep;
+    const { ESPLoader, Transport } = await loadEsptool();
+
+    $('fmStatus').textContent = t.fmConn;
+    const port = await navigator.serial.requestPort();
+    transport = new Transport(port);
+    const esploader = new ESPLoader({
+      transport,
+      baudrate: 115200,
+      romBaudrate: 115200,
+      terminal: {
+        clean() { $('fmLog').textContent = ''; },
+        writeLine(d) { appendLog(d + '\n'); },
+        write(d) { appendLog(d); },
+      },
+    });
+
+    const rawChip = await esploader.main();
+    const chipFamily = normalizeChipFamily(rawChip);
+    detectedChip = chipFamily;
+    appendLog(`Detected chip: ${rawChip} (${chipFamily})\n`);
+
+    let fileArray = [];
+    let eraseAll = false;
+    let targetLabel = chipFamily;
+
+    if (!activeProject) {
+      const buf = new Uint8Array(await localFile.arrayBuffer());
+      appendLog(`Custom file: ${localFile.name} (${buf.byteLength} bytes @ 0x${customOffset.toString(16)})\n`);
+      fileArray = [{ data: buf, address: customOffset }];
+    } else {
+      const chosen = $('fmChipSel').value;
+      const build = chosen === 'AUTO'
+        ? activeProject.builds.find(b => b.chipFamily === chipFamily)
+        : activeProject.builds.find(b => b.chipFamily === chosen);
+
+      if (!build || (chosen === 'AUTO' && !build) || (chosen !== 'AUTO' && build.chipFamily !== chipFamily)) {
+        const avail = activeProject.builds.map(b => b.chipFamily).join(' / ');
+        throw new Error(t.fmMismatch(chipFamily, avail));
+      }
+
+      targetLabel = build.label;
+      eraseAll = Boolean($('fmEraseChk').checked);
+      $('fmStatus').textContent = t.fmDownload(build.parts.length);
+      appendLog(`Fetching ${build.parts.length} part(s) for ${build.chipFamily}...\n`);
+
+      fileArray = await Promise.all(build.parts.map(async part => {
+        const res = await fetch(part.path, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Download failed (${part.label}: HTTP ${res.status})`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        appendLog(`  ready ${part.label}: ${bytes.byteLength} bytes @ 0x${part.offset.toString(16)}\n`);
+        return { data: bytes, address: part.offset };
+      }));
+    }
+
+    const grandTotal = fileArray.reduce((s, f) => s + f.data.byteLength, 0) || 1;
+    const doneByIdx = new Array(fileArray.length).fill(0);
+
+    if (eraseAll) {
+      $('fmStatus').textContent = t.fmErase;
+      appendLog('Erasing flash...\n');
+    }
+
+    await esploader.writeFlash({
+      fileArray,
+      flashSize: 'keep',
+      flashMode: 'keep',
+      flashFreq: 'keep',
+      eraseAll,
+      compress: true,
+      reportProgress: (idx, written, _total) => {
+        doneByIdx[idx] = written;
+        const sum = doneByIdx.reduce((a, b) => a + b, 0);
+        const pct = Math.min(100, Math.round((sum / grandTotal) * 100));
+        $('fmBar').style.width = `${pct}%`;
+        $('fmPct').textContent = `${pct}%`;
+        $('fmStatus').textContent = t.fmWriting(pct);
+      },
+    });
+
+    $('fmStatus').textContent = t.fmReset;
+    // usingUsbOtg=false avoids unimplemented ESP32C5ROM.watchdogReset in esptool-js 0.8.0
+    await esploader.after('hard_reset', false);
+    await transport.disconnect();
+    transport = null;
+
+    $('fmBar').style.width = '100%';
+    $('fmPct').textContent = '100%';
+    $('fmStatus').textContent = t.fmDone;
+    $('fmBanner').className = 'banner show ok';
+    const doneName = activeProject ? activeProject.name[lang] : localFile.name;
+    $('fmBanner').textContent = t.fmSuccess(doneName, targetLabel);
+
+    if (activeProject && activeProject.postFlash) {
+      const pf = activeProject.postFlash;
+      $('fmPostCard').innerHTML = `<h4>${esc(pf.title[lang])}</h4><ul>${pf.bullets[lang].map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
+      $('fmPostCard').classList.add('show');
+      if (pf.ctaUrl) {
+        const cta = $('btnFmPostCta');
+        cta.href = pf.ctaUrl;
+        cta.target = pf.ctaUrl.startsWith('http') ? '_blank' : '_self';
+        cta.rel = 'noopener';
+        cta.textContent = pf.ctaLabel[lang];
+        cta.style.display = 'inline-flex';
+      }
+    }
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    const msg = maskMac(err?.message || String(err));
+    appendLog(`\nERROR: ${msg}\n`);
+    $('fmStatus').textContent = t.fmFail;
+    $('fmBanner').className = 'banner show err';
+    $('fmBanner').textContent = msg;
+    if (transport) { try { await transport.disconnect(); } catch (_) {} }
+  } finally {
+    isFlashing = false;
+    $('btnFmStart').disabled = false;
+    $('btnFmStart').textContent = I18N[lang].fmStart;
+    $('btnFmClose').disabled = false;
+    $('btnFmX').disabled = false;
+  }
+};
+
+fetch('./catalog.json', { cache: 'no-store' })
+  .then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  })
+  .then(data => {
+    catalog = data;
+    applyI18n();
+  })
+  .catch(err => {
+    $('projectGrid').innerHTML = `<div class="banner show err">Failed to load catalog.json: ${esc(err.message)}</div>`;
+  });
+</script>
+</body>
+</html>

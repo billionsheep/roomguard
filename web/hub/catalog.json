@@ -1,0 +1,323 @@
+{
+  "name": "ESP 10s ToyBox",
+  "version": "1.0.0",
+  "updated": "2026-12-29",
+  "chips": ["ALL", "ESP32-C5", "ESP32-S3", "ESP32-C3", "ESP32"],
+  "projects": [
+    {
+      "id": "roomguard",
+      "index": "01",
+      "origin": "first-party",
+      "version": "v0.3.0",
+      "license": "MIT",
+      "stars": null,
+      "repoUrl": "https://github.com/billionsheep/roomguard",
+      "appUrl": "../index.html",
+      "accent": "#1FD08E",
+      "name": {
+        "zh": "RoomGuard · 酒店无线隐私体检仪",
+        "en": "RoomGuard · Travel Privacy Radar"
+      },
+      "badge": {
+        "zh": "本仓原创",
+        "en": "Original"
+      },
+      "tagline": {
+        "zh": "住酒店怕暗处藏着联网摄像头或包里被塞定位器？插上充电宝 10 秒给出「安全 / 高危」大白话结论，连 5G 新型设备也扫得到。",
+        "en": "Check hotel rooms for hidden 5G Wi-Fi cameras and AirTag/Tile trackers with a plain-language Safe / Alert dashboard — 100% passive."
+      },
+      "replaces": {
+        "zh": "平替 ¥200–300 检测仪",
+        "en": "Replaces $40+ RF detectors"
+      },
+      "steps": {
+        "zh": [
+          "网页 10 秒刷入，零代码免焊接",
+          "安卓插线/蓝牙不断网，苹果连热点直看",
+          "遇到可疑信号，挥挥手辨真假"
+        ],
+        "en": [
+          "Flash in 10s right in Chrome or Edge",
+          "BLE / Android USB-C or iPhone rg.local",
+          "Run the 10s wave-hand uplink test"
+        ]
+      },
+      "postFlash": {
+        "title": {
+          "zh": "刷好了！现在直接开始体检",
+          "en": "Flashed! Start your room scan"
+        },
+        "bullets": {
+          "zh": [
+            "点击下方按钮进入 RoomGuard 控制台，可走蓝牙不断网或 USB 直连",
+            "出门插充电宝：iPhone 连热点 RoomGuard-192.168.4.1 打开 http://rg.local",
+            "裸板不看手机也能看 IO27 彩灯：翠绿=安全，红灯急闪=异常预警"
+          ],
+          "en": [
+            "Open the RoomGuard dashboard below for Bluetooth or USB live scan",
+            "On the road: join Wi-Fi RoomGuard-192.168.4.1 and visit http://rg.local",
+            "Standalone IO27 LED: green = safe, amber = review, red = alert"
+          ]
+        },
+        "ctaLabel": {
+          "zh": "打开 RoomGuard 仪表盘 →",
+          "en": "Open RoomGuard Dashboard →"
+        },
+        "ctaUrl": "../index.html"
+      },
+      "builds": [
+        {
+          "chipFamily": "ESP32-C5",
+          "label": "ESP32-C5 (2.4G + 5G + BLE 5)",
+          "boards": "Waveshare ESP32-C5-WIFI6-KIT · Seeed XIAO ESP32-C5 · DevKitC-1",
+          "eraseRecommended": false,
+          "parts": [
+            {
+              "path": "../firmware/roomguard-esp32c5-v0.3.0.bin",
+              "offset": 8192,
+              "label": "merged-firmware"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nat-router",
+      "index": "02",
+      "origin": "curated",
+      "version": "v2.5.0",
+      "license": "Open Source",
+      "stars": "2.4k★",
+      "repoUrl": "https://github.com/martin-ger/esp32_nat_router",
+      "appUrl": null,
+      "accent": "#38BDF8",
+      "name": {
+        "zh": "口袋旅行路由器 & Wi-Fi 放大器",
+        "en": "Pocket Travel NAT Router & Extender"
+      },
+      "badge": {
+        "zh": "精选开源 · 2.4k★",
+        "en": "Curated · 2.4k★"
+      },
+      "tagline": {
+        "zh": "出差住酒店 Wi-Fi 限制设备数，或卧室角落信号差？把小板变成随身路由器，支持信号中继、访客隔离与 WireGuard VPN（C5 支持 5G 双频！）。",
+        "en": "Turn a pocket ESP32 board into a portable Wi-Fi NAT router, range extender, guest network, or WireGuard VPN gateway — C5 adds 5 GHz!"
+      },
+      "replaces": {
+        "zh": "平替 ¥150+ 迷你随身路由",
+        "en": "Replaces $30+ travel routers"
+      },
+      "steps": {
+        "zh": [
+          "刷完通电，手机会看到热点 ESP32_NAT_Router",
+          "浏览器打开 http://192.168.4.1 或 esp32-nat-router.local",
+          "填入上级 Wi-Fi 密码保存重启，全家多设备共享"
+        ],
+        "en": [
+          "Join the new open Wi-Fi: ESP32_NAT_Router",
+          "Open http://192.168.4.1 or esp32-nat-router.local",
+          "Set upstream Wi-Fi & AP password, save & reboot"
+        ]
+      },
+      "postFlash": {
+        "title": {
+          "zh": "刷好了！3 步开启随身路由",
+          "en": "Flashed! 3 steps to route Wi-Fi"
+        },
+        "bullets": {
+          "zh": [
+            "拔插供电重启后，用手机或电脑连接热点：ESP32_NAT_Router（默认无密码）",
+            "打开浏览器访问：http://192.168.4.1（或 http://esp32-nat-router.local）",
+            "在 Getting Started 填入酒店/家里 Wi-Fi 并立刻设置自己的 AP 密码，保存重启即用"
+          ],
+          "en": [
+            "Connect your phone or laptop to Wi-Fi: ESP32_NAT_Router (open by default)",
+            "Visit http://192.168.4.1 (or http://esp32-nat-router.local)",
+            "Configure upstream Wi-Fi and set your own AP password, then Save & Reboot"
+          ]
+        },
+        "ctaLabel": {
+          "zh": "查看原项目使用 Wiki ↗",
+          "en": "Open Upstream Wiki ↗"
+        },
+        "ctaUrl": "https://github.com/martin-ger/esp32_nat_router/wiki"
+      },
+      "builds": [
+        {
+          "chipFamily": "ESP32-C5",
+          "label": "ESP32-C5 (2.4G + 5G 双频)",
+          "boards": "Waveshare ESP32-C5-WIFI6-KIT · Seeed XIAO ESP32-C5 · DevKitC-1",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/nat-router/esp32c5/bootloader.bin", "offset": 8192, "label": "bootloader" },
+            { "path": "./firmware/nat-router/esp32c5/partition-table.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/nat-router/esp32c5/ota_data_initial.bin", "offset": 61440, "label": "otadata" },
+            { "path": "./firmware/nat-router/esp32c5/esp32_nat_router.bin", "offset": 131072, "label": "app" }
+          ]
+        },
+        {
+          "chipFamily": "ESP32-S3",
+          "label": "ESP32-S3 (2.4G)",
+          "boards": "Seeed XIAO ESP32-S3 · ESP32-S3-DevKitC-1",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/nat-router/esp32s3/bootloader.bin", "offset": 0, "label": "bootloader" },
+            { "path": "./firmware/nat-router/esp32s3/partition-table.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/nat-router/esp32s3/ota_data_initial.bin", "offset": 61440, "label": "otadata" },
+            { "path": "./firmware/nat-router/esp32s3/esp32_nat_router.bin", "offset": 131072, "label": "app" }
+          ]
+        },
+        {
+          "chipFamily": "ESP32-C3",
+          "label": "ESP32-C3 (2.4G)",
+          "boards": "Seeed XIAO ESP32-C3 · ESP32-C3 SuperMini",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/nat-router/esp32c3/bootloader.bin", "offset": 0, "label": "bootloader" },
+            { "path": "./firmware/nat-router/esp32c3/partition-table.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/nat-router/esp32c3/ota_data_initial.bin", "offset": 61440, "label": "otadata" },
+            { "path": "./firmware/nat-router/esp32c3/esp32_nat_router.bin", "offset": 131072, "label": "app" }
+          ]
+        },
+        {
+          "chipFamily": "ESP32",
+          "label": "ESP32 (经典版 2.4G)",
+          "boards": "ESP32 DevKit V1 · NodeMCU-32S",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/nat-router/esp32/bootloader.bin", "offset": 4096, "label": "bootloader" },
+            { "path": "./firmware/nat-router/esp32/partition-table.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/nat-router/esp32/ota_data_initial.bin", "offset": 61440, "label": "otadata" },
+            { "path": "./firmware/nat-router/esp32/esp32_nat_router.bin", "offset": 131072, "label": "app" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wled",
+      "index": "03",
+      "origin": "curated",
+      "version": "v16.1.0",
+      "license": "EUPL-1.2",
+      "stars": "19.4k★",
+      "repoUrl": "https://github.com/wled/WLED",
+      "appUrl": null,
+      "accent": "#F5A524",
+      "name": {
+        "zh": "WLED 智能桌面氛围灯控制器",
+        "en": "WLED Smart Ambient LED Controller"
+      },
+      "badge": {
+        "zh": "精选开源 · 19.4k★",
+        "en": "Curated · 19.4k★"
+      },
+      "tagline": {
+        "zh": "全球最火的开源智能灯控！刷进板子后，手机直接操控 100+ 种流光溢彩灯效、定时唤醒、接入米家/Home Assistant，可玩性吊打百元网红灯。",
+        "en": "The world's most popular open-source smart LED controller: 100+ effects, phone app, timers, and Home Assistant / MQTT support."
+      },
+      "replaces": {
+        "zh": "平替 ¥150–400 智能灯控",
+        "en": "Replaces $30–80 LED hubs"
+      },
+      "steps": {
+        "zh": [
+          "刷完通电，手机连接热点 WLED-AP（密码 wled1234）",
+          "网页自动弹出或打开 http://4.3.2.1 连上家里 Wi-Fi",
+          "接上 WS2812B 灯珠/灯带或板载 RGB 即可玩转灯效"
+        ],
+        "en": [
+          "Join Wi-Fi WLED-AP (password: wled1234)",
+          "Open http://4.3.2.1 and join your home Wi-Fi",
+          "Set your RGB LED GPIO pin (e.g. XIAO S3 = GPIO21) & play!"
+        ]
+      },
+      "postFlash": {
+        "title": {
+          "zh": "刷好了！3 步点亮你的神灯",
+          "en": "Flashed! 3 steps to light it up"
+        },
+        "bullets": {
+          "zh": [
+            "手机连上热点 WLED-AP，默认密码：wled1234",
+            "访问 http://4.3.2.1 → Wi-Fi 设置里填入家里路由器即可用 WLED 手机 App 控制",
+            "如果只先用板载单颗灯珠测试：在 LED Preferences 设置对应 GPIO 引脚即可"
+          ],
+          "en": [
+            "Join Wi-Fi WLED-AP with password: wled1234",
+            "Visit http://4.3.2.1 and connect it to your home Wi-Fi for mobile app control",
+            "Set your LED data GPIO in Config → LED Preferences (strip or onboard RGB LED)"
+          ]
+        },
+        "ctaLabel": {
+          "zh": "查看 WLED 官方新手指南 ↗",
+          "en": "Open WLED Quick Start ↗"
+        },
+        "ctaUrl": "https://kno.wled.ge/basics/getting-started/"
+      },
+      "builds": [
+        {
+          "chipFamily": "ESP32-S3",
+          "label": "ESP32-S3 (8MB QSPI · 通用兼容)",
+          "boards": "Seeed XIAO ESP32-S3 (8MB) · ESP32-S3 8MB/16MB DevKit",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/wled/esp32s3/bootloader.bin", "offset": 0, "label": "bootloader" },
+            { "path": "./firmware/wled/esp32s3/partitions_s3_8m.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/wled/common/boot_app0.bin", "offset": 57344, "label": "boot_app0" },
+            { "path": "./firmware/wled/esp32s3/WLED_16.1.0_ESP32-S3_8MB_none.bin", "offset": 65536, "label": "app" }
+          ]
+        },
+        {
+          "chipFamily": "ESP32-C3",
+          "label": "ESP32-C3 (4MB)",
+          "boards": "Seeed XIAO ESP32-C3 · ESP32-C3 SuperMini (4MB)",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/wled/esp32c3/bootloader_4m.bin", "offset": 0, "label": "bootloader" },
+            { "path": "./firmware/wled/esp32c3/partitions_c3_4m.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/wled/common/boot_app0.bin", "offset": 57344, "label": "boot_app0" },
+            { "path": "./firmware/wled/esp32c3/WLED_16.1.0_ESP32-C3.bin", "offset": 65536, "label": "app" }
+          ]
+        },
+        {
+          "chipFamily": "ESP32",
+          "label": "ESP32 (4MB 经典版)",
+          "boards": "ESP32 DevKit V1 · NodeMCU-32S (4MB)",
+          "eraseRecommended": true,
+          "parts": [
+            { "path": "./firmware/wled/esp32/bootloader_4m.bin", "offset": 4096, "label": "bootloader" },
+            { "path": "./firmware/wled/esp32/partitions_c3_4m.bin", "offset": 32768, "label": "partition-table" },
+            { "path": "./firmware/wled/common/boot_app0.bin", "offset": 57344, "label": "boot_app0" },
+            { "path": "./firmware/wled/esp32/WLED_16.1.0_ESP32.bin", "offset": 65536, "label": "app" }
+          ]
+        }
+      ]
+    }
+  ],
+  "upcoming": [
+    {
+      "index": "04",
+      "chips": ["ESP32-S3"],
+      "name": {
+        "zh": "DeskGuard · 离开工位自动锁屏 + 一键老板键",
+        "en": "DeskGuard · Auto-Lock & Boss Key"
+      },
+      "desc": {
+        "zh": "插电脑 USB 口感知手机蓝牙距离：人走远自动锁屏，拍一下板上按键静音切桌面。",
+        "en": "Native USB HID + BLE proximity: walk away to lock your PC, tap BOOT to mute & switch desktop."
+      }
+    },
+    {
+      "index": "05",
+      "chips": ["ESP32-C5", "ESP32-S3"],
+      "name": {
+        "zh": "无线蓝牙翻页器 + 久坐番茄钟",
+        "en": "BLE Page Turner & Focus Timer"
+      },
+      "desc": {
+        "zh": "刷视频/看书/PPT 无线遥控，放桌上 25 分钟绿灯变黄提醒起身喝水。",
+        "en": "Pocket Bluetooth clicker for slides/reading plus a gentle desk RGB Pomodoro reminder."
+      }
+    }
+  ]
+}

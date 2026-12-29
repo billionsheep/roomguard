@@ -7,6 +7,7 @@
 !sdkconfig.defaults
 !sdkconfig.defaults.*
 /firmware/dist/
+/web/hub/firmware/
 *.bin
 *.elf
 *.map
